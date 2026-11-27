@@ -388,8 +388,10 @@ are the same IDs used by the terminal menu and programmatic actions.
 | `bash install.sh --detect` | Print `ID<TAB>installed` or `ID<TAB>absent`. |
 | `bash install.sh --export-selection` | Print selection JSON without applying it. |
 
-The shared interface also accepts `--config NAME` (an installation JSON name
-or path) and `--auth` (explicit permission for authenticated component actions).
+Use `--config default.json` to select Task Workspaces or `--config empty.json`
+to start with no component selected. Both files live in `installation_configs/`.
+Combine either option with `--export-selection` to preview the selection.
+The shared interface accepts `--auth` for authenticated component actions.
 `--config=NAME`, `--select=ID,...`, `--reconfigure=ID,...`,
 `--uninstall=ID,...` and `--configure-component=ID` are equivalent forms.
 Advanced discovery is available through `--list-configurable-components`,
