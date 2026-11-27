@@ -71,4 +71,13 @@ exit 97
     document = json.loads(data[len(prefix):])
     assert document['scope'] == 'standalone' and isinstance(document['components'],dict),document
     assert not effects.exists(),effects.read_text() if effects.exists() else ''
+    for name, enabled in (('default', {'task_workspaces'}), ('empty', set())):
+        config = checkout/'installation_configs'/f'{name}.json'
+        assert config.is_file(), f'missing named selection {config.name}'
+        result = subprocess.run(['bash',str(checkout/'install.sh'),'--config',config.name,'--export-selection'],
+                                cwd=checkout,env=environment,capture_output=True,text=True,timeout=40)
+        assert result.returncode == 0,(name,result.stderr)
+        selected = {key for key, row in json.loads(result.stdout)['components'].items() if row['on']}
+        assert selected == enabled,(name,selected)
+        assert not effects.exists(),effects.read_text() if effects.exists() else ''
 print('PASS: public export preserves caller output, valid JSON and isolated application state')
