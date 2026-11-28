@@ -816,7 +816,7 @@ fn installed_entrypoint() {
     eprintln!("None");
 }
 
-/// Check real tmux structure, process reuse and assigned startup placement.
+/// Check real tmux structure, printable fields, process reuse and startup placement.
 /// Parameters: none.
 /// Returns: None.
 #[test]
@@ -838,6 +838,9 @@ fn tmux_contract() {
         }
     }
     let temp = tempfile::tempdir().unwrap();
+    let working_directory = temp.path().join("build | work");
+    std::fs::create_dir(&working_directory).unwrap();
+    let window_name = "build | notes";
     let socket = temp.path().join("tmux");
     let _server = TestServer(socket.clone());
     let s = socket.to_str().unwrap();
@@ -856,9 +859,9 @@ fn tmux_contract() {
         "-s",
         "backup",
         "-n",
-        "zip",
+        window_name,
         "-c",
-        temp.path().to_str().unwrap(),
+        working_directory.to_str().unwrap(),
     ]);
     cmd(&[
         "split-window",
@@ -866,15 +869,18 @@ fn tmux_contract() {
         "-t",
         "backup",
         "-c",
-        temp.path().to_str().unwrap(),
+        working_directory.to_str().unwrap(),
     ]);
     // The default window index zero must also restore successfully.
     let default_snapshot = linux_task_workspaces::tmux::snapshot(s, "backup").unwrap();
     cmd(&["kill-session", "-t", "backup"]);
     linux_task_workspaces::tmux::restore(&default_snapshot).unwrap();
+    let restored = linux_task_workspaces::tmux::snapshot(s, "backup").unwrap();
+    assert_eq!(restored["windows"][0]["index"], 0);
+    assert_eq!(restored["windows"][0]["name"], window_name);
     assert_eq!(
-        linux_task_workspaces::tmux::snapshot(s, "backup").unwrap()["windows"][0]["index"],
-        0
+        restored["windows"][0]["panes"][0]["cwd"],
+        working_directory.to_str().unwrap()
     );
     // Session structure includes gaps in window numbering and the active window.
     cmd(&["move-window", "-s", "backup:0", "-t", "backup:3"]);
@@ -892,7 +898,7 @@ fn tmux_contract() {
     assert_eq!(snapshot["windows"][0]["panes"].as_array().unwrap().len(), 2);
     assert_eq!(
         snapshot["windows"][0]["panes"][0]["cwd"],
-        temp.path().to_str().unwrap()
+        working_directory.to_str().unwrap()
     );
     let before = cmd(&["list-panes", "-t", "backup", "-F", "#{pane_pid}"]);
     let store = Store {
@@ -1032,7 +1038,7 @@ fn tmux_contract() {
     linux_task_workspaces::tmux::restore(&snapshot).unwrap();
     let restored = linux_task_workspaces::tmux::snapshot(s, "backup").unwrap();
     assert_eq!(restored["windows"][0]["panes"].as_array().unwrap().len(), 2);
-    assert_eq!(restored["windows"][0]["name"], "zip");
+    assert_eq!(restored["windows"][0]["name"], window_name);
     assert_eq!(restored["windows"][0]["index"], 3);
     assert_eq!(restored["windows"][1]["index"], 7);
     assert_eq!(restored["windows"][1]["name"], "upload");

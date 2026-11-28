@@ -189,10 +189,10 @@ pub fn attached_sessions(pid: u32) -> Result<Vec<Value>> {
     for socket in sockets {
         if let Ok(clients) = run(
             &socket,
-            &["list-clients", "-F", "#{client_pid}\t#{session_name}"],
+            &["list-clients", "-F", "#{client_pid}|#{session_name}"],
         ) {
             for line in clients.lines() {
-                let Some((client, name)) = line.split_once('\t') else {
+                let Some((client, name)) = line.split_once('|') else {
                     continue;
                 };
                 if client
@@ -212,7 +212,11 @@ pub fn attached_sessions(pid: u32) -> Result<Vec<Value>> {
     result
 }
 
+/// Read the windows and panes for an exact tmux session.
+/// Parameters: socket - server path; name - session name.
+/// Returns: the session layout and pane metadata.
 pub fn snapshot(socket: &str, name: &str) -> Result<Value> {
+    eprintln!("socket={socket}, name={name}");
     let mut windows = vec![];
     let exact = format!("={name}");
     for line in run(
@@ -222,37 +226,61 @@ pub fn snapshot(socket: &str, name: &str) -> Result<Value> {
             "-t",
             &exact,
             "-F",
-            "#{window_id}\t#{window_index}\t#{window_name}\t#{window_layout}\t#{window_active}",
+            "#{window_id}|#{window_index}|#{window_layout}|#{window_active}|#{window_name}",
         ],
     )?
     .lines()
     {
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() != 5 {
+        // tmux can sanitize control characters in formats. Keep the free-text
+        // name last so a printable separator can also appear in the name.
+        let fields: Vec<_> = line.splitn(5, '|').collect();
+        let [window_id, index, layout, active, window_name] = fields.as_slice() else {
             return Err("Unexpected tmux window output".into());
-        }
+        };
         let mut panes = vec![];
-        for p in run(
+        for pane in run(
             socket,
             &[
                 "list-panes",
                 "-t",
-                f[0],
+                window_id,
                 "-F",
-                "#{pane_current_path}\t#{pane_current_command}\t#{pane_active}",
+                "#{pane_id}|#{pane_active}|#{pane_current_path}",
             ],
         )?
         .lines()
         {
-            let p: Vec<&str> = p.split('\t').collect();
-            if p.len() != 3 {
+            let fields: Vec<_> = pane.splitn(3, '|').collect();
+            let [pane_id, active, cwd] = fields.as_slice() else {
                 return Err("Unexpected tmux pane output".into());
-            }
-            panes.push(json!({"cwd":p[0],"command":p[1],"active":p[2]=="1"}));
+            };
+            let command = run(
+                socket,
+                &[
+                    "display-message",
+                    "-p",
+                    "-t",
+                    pane_id,
+                    "#{pane_current_command}",
+                ],
+            )?;
+            panes.push(json!({
+                "cwd": cwd,
+                "command": command.trim_end_matches('\n'),
+                "active": *active == "1",
+            }));
         }
-        windows.push(json!({"index":f[1].parse::<u32>()?,"name":f[2],"layout":f[3],"active":f[4]=="1","panes":panes}));
+        windows.push(json!({
+            "index": index.parse::<u32>()?,
+            "name": window_name,
+            "layout": layout,
+            "active": *active == "1",
+            "panes": panes,
+        }));
     }
-    Ok(json!({"socket":socket,"name":name,"windows":windows}))
+    let result = json!({"socket":socket,"name":name,"windows":windows});
+    eprintln!("{result}");
+    Ok(result)
 }
 
 /// Restore a missing session with saved pane replay helpers, preserving active sessions.
@@ -405,15 +433,15 @@ fn fresh_empty(session: &Value) -> Result<bool> {
             "-t",
             &target,
             "-F",
-            "#{pane_pid}\t#{pane_current_command}\t#{history_size}\t#{@tws-record-path}",
+            "#{pane_pid}|#{history_size}|#{pane_current_command}|#{@tws-record-path}",
         ],
     )?;
-    let fields: Vec<_> = panes.trim_end_matches('\n').split('\t').collect();
+    let fields: Vec<_> = panes.trim_end_matches('\n').splitn(4, '|').collect();
     let result = if panes.lines().count() != 1
         || fields.len() != 4
-        || fields[2] != "0"
+        || fields[1] != "0"
         || !fields[3].is_empty()
-        || !["bash", "zsh", "fish", "sh"].contains(&fields[1])
+        || !["bash", "zsh", "fish", "sh"].contains(&fields[2])
     {
         false
     } else {
