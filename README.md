@@ -217,7 +217,8 @@ are saved, and the first session is attached when reopening that window.
 The watcher checkpoints managed tmux sessions every 20 seconds. `save` and
 `tws ID checkpoint` also checkpoint them; the latter leaves the saved GUI layout
 alone. Current tmux window indices, names, layouts, active panes and directories
-are saved independently of the older manual window snapshot. Hidden/on-demand
+are saved independently of the older manual window snapshot. Window names and
+pane directories can include spaces and pipe characters. Hidden/on-demand
 tasks keep recording their existing sessions without reopening their windows.
 Missing sessions do not overwrite their last usable checkpoint with empty state.
 
