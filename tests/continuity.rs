@@ -368,7 +368,7 @@ fn installer_checkpoint_contract() {
         .env("TWS_BINARY", env!("CARGO_BIN_EXE_tws"))
         .env(
             "ISC_FUNCTIONS_DIR",
-            "/home/mk/projects/linux_installation_scripts_functions",
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(".installer-support"),
         )
         .output()
         .unwrap();

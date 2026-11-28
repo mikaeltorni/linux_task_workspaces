@@ -371,11 +371,11 @@ pub(crate) fn checkpoint(store: &Store, profile: &Value) -> Result<()> {
                     "-t",
                     &target,
                     "-F",
-                    "#{window_index}\t#{pane_id}\t#{pane_pid}\t#{pane_pipe}",
+                    "#{window_index}|#{pane_id}|#{pane_pid}|#{pane_pipe}",
                 ],
             )?;
             for line in panes.lines() {
-                let fields: Vec<_> = line.split('\t').collect();
+                let fields: Vec<_> = line.split('|').collect();
                 if fields.len() != 4 {
                     return Err("Invalid tmux continuity pane data".into());
                 }
