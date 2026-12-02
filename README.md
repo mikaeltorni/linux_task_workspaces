@@ -1,5 +1,9 @@
 # Linux Task Workspaces — GNOME workspace and tmux snapshot CLI
 
+This repository is part of [Mt_stack](https://github.com/mikaeltorni/mt_stack), a collection of independent Linux setup projects.
+
+Saved terminal sessions require tmux. The Mt_stack workstation installer reuses tmux or installs its package component before configuring Task Workspaces. [Linux Installations Setup](https://github.com/mikaeltorni/linux_installations_setup)
+
 Linux Task Workspaces is a GNOME workspace and tmux snapshot CLI for users who want to save
 and restore named window layouts, monitors, and terminal sessions.
 
