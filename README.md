@@ -306,7 +306,7 @@ desktop or run paid Harbor jobs.
 windows without an attached local tmux client. Terminal detection uses common
 window/application classes, process executables, and installed desktop entries
 with the `TerminalEmulator` category. ACC Kitty classes (`kitty-acc-*`), ACC
-agent sessions (`acc-*`) and the `agent_command_center` monitor are excluded even
+agent sessions (`acc-*`) and the `linux_agent_command_center` monitor are excluded even
 when attached to tmux. An exported `AGENT_COMMAND_CENTER_TMUX_SESSION` also
 identifies a custom monitor name; it is optional. Load skips excluded terminal
 entries in older snapshots too. Ordinary Chrome/folder windows remain eligible.
