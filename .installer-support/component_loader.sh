@@ -67,7 +67,7 @@ fi
 # Override ISC_FUNCTIONS_REF to opt into another ref, or ISC_FUNCTIONS_RAW for a
 # private mirror.
 ISC_FUNCTIONS_REPO="${ISC_FUNCTIONS_REPO:-linux_installation_scripts_functions}"
-ISC_FUNCTIONS_REF="${ISC_FUNCTIONS_REF:-sha256:6aad1aeab9eb1af208441d97f90b8f1cb2d7c8f1fc5c1dec748ab0c651c5dc07}"
+ISC_FUNCTIONS_REF="${ISC_FUNCTIONS_REF:-33d7d1306ec15a46ac11523c540008efc132af08}"
 ISC_FUNCTIONS_RAW="${ISC_FUNCTIONS_RAW:-https://raw.githubusercontent.com/mikaeltorni/${ISC_FUNCTIONS_REPO}/${ISC_FUNCTIONS_REF}}"
 
 # _isc_support_manifest - echo this repository's own support manifest path (the
