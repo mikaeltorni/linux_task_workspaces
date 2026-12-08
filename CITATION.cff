@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: If you cite this software, please use the metadata below.
+title: Linux Task Workspaces
+type: software
+authors:
+- name: Linux Task Workspaces contributors
+repository-code: https://github.com/mikaeltorni/linux_task_workspaces
+abstract: Linux Task Workspaces is a GNOME workspace and tmux snapshot CLI for users
+  who want to save and restore named window layouts, monitors, and terminal sessions.
+license: MIT
+keywords:
+- workspace-snapshots
+- gnome
+- tmux
+- session-restoration
