@@ -17,10 +17,17 @@ and restore named window layouts, monitors, and terminal sessions.
 
 ## Quick start
 
+Clone the repository and inspect its installer components and defaults:
+
+```bash
+git clone --depth 1 https://github.com/mikaeltorni/linux_task_workspaces.git
+cd linux_task_workspaces
+bash install.sh --list-components
+```
+
 Run as the desktop user. Building the CLI requires Rust and a C linker. Terminal restoration uses tmux.
 
 ```bash
-bash install.sh --list-components
 bash install.sh --select task_workspaces
 ~/.local/bin/tws --help
 ```
