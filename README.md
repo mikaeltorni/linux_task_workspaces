@@ -234,9 +234,9 @@ Installed as `~/.local/bin/tws` (alias name via `TWS_COMMAND`, e.g. `tasks`):
 | `tws create ID` | Create a named task workspace on the current GNOME workspace. |
 | `tws list` | List task workspaces. |
 | `tws ID show` / `save` / `checkpoint` / `load` / `hide` / `close` | Inspect, snapshot, checkpoint, restore, hide, or close one task. |
-| `tws configure [ID] [--workspace 1-36] [--open CHORD] [--close CHORD] [--mode always|on-demand] [--close-action hide|close] [--launch INDEX JSON_ARGV]` | Assign a numbered workspace slot (CLI is 1-based; the stored JSON `workspace` field is 0-based) and per-task open/close chords. |
+| `tws configure [ID] [--workspace 1-36] [--open CHORD] [--close CHORD] [--mode always\|on-demand] [--close-action hide\|close] [--launch INDEX JSON_ARGV]` | Assign a numbered workspace slot (CLI is 1-based; the stored JSON `workspace` field is 0-based) and per-task open/close chords. |
 | `tws configure --launcher CHORD` | Set the configuration-wizard hotkey. |
-| `tws edit ID [--json|--file PATH]` | Edit a task definition; `TWS_EDIT_ID=ID tws` and `TWS_LOAD_ID=ID tws` are short aliases. |
+| `tws edit ID [--json\|--file PATH]` | Edit a task definition; `TWS_EDIT_ID=ID tws` and `TWS_LOAD_ID=ID tws` are short aliases. |
 | `tws conflicts HOTKEY` | Check whether a chord collides with an existing binding. |
 | Internal entrypoints used by the extension/service: `_activate`, `_dismiss`, `_startup`, `_watch`, `_checkpoint-all`, `_record-pane FILE`, `_restore-pane DESCRIPTOR`. | — |
 
