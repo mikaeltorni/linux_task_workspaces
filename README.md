@@ -7,7 +7,7 @@ Saved terminal sessions require tmux. The Mt_stack workstation installer reuses 
 Linux Task Workspaces is a GNOME workspace and tmux snapshot CLI for users who want to save
 and restore named window layouts, monitors, and terminal sessions.
 
-[![Last commit](https://img.shields.io/github/last-commit/mikaeltorni/linux_task_workspaces)](https://github.com/mikaeltorni/linux_task_workspaces/commits/main)
+[![Last commit](https://img.shields.io/github/last-commit/mikaeltorni/linux_task_workspaces)](https://github.com/mikaeltorni/linux_task_workspaces/commits/master)
 [![Commit activity](https://img.shields.io/github/commit-activity/m/mikaeltorni/linux_task_workspaces)](https://github.com/mikaeltorni/linux_task_workspaces/graphs/commit-activity)
 [![Issues](https://img.shields.io/github/issues/mikaeltorni/linux_task_workspaces)](https://github.com/mikaeltorni/linux_task_workspaces/issues)
 
@@ -222,6 +222,68 @@ directories and pane output, with supported Harbor jobs resumed from application
 state as described below. Commands such as `za` must be started again. Terminal windows
 that share one process may expose several attached sessions; those structures
 are saved, and the first session is attached when reopening that window.
+
+## Command, hotkey, and settings reference
+
+### `tws` command reference
+
+Installed as `~/.local/bin/tws` (alias name via `TWS_COMMAND`, e.g. `tasks`):
+
+| Command | Effect |
+| --- | --- |
+| `tws create ID` | Create a named task workspace on the current GNOME workspace. |
+| `tws list` | List task workspaces. |
+| `tws ID show` / `save` / `checkpoint` / `load` / `hide` / `close` | Inspect, snapshot, checkpoint, restore, hide, or close one task. |
+| `tws configure [ID] [--workspace 1-36] [--open CHORD] [--close CHORD] [--mode always|on-demand] [--close-action hide|close] [--launch INDEX JSON_ARGV]` | Assign a numbered workspace slot (CLI is 1-based; the stored JSON `workspace` field is 0-based) and per-task open/close chords. |
+| `tws configure --launcher CHORD` | Set the configuration-wizard hotkey. |
+| `tws edit ID [--json|--file PATH]` | Edit a task definition; `TWS_EDIT_ID=ID tws` and `TWS_LOAD_ID=ID tws` are short aliases. |
+| `tws conflicts HOTKEY` | Check whether a chord collides with an existing binding. |
+| Internal entrypoints used by the extension/service: `_activate`, `_dismiss`, `_startup`, `_watch`, `_checkpoint-all`, `_record-pane FILE`, `_restore-pane DESCRIPTOR`. | — |
+
+### Keyboard shortcuts and gsettings
+
+- Default configuration-launcher hotkey: **Ctrl+Alt+Super+W** (`TWS_CONFIG_HOTKEY`, `none` to skip), stored as a GNOME custom keybinding at
+  `/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/tws-configuration-launcher/`
+  (keys `name`, `command`, `binding`), with the list in
+  `org.gnome.settings-daemon.plugins.media-keys custom-keybindings`.
+- Per-task open/close chords are stored the same way under
+  `…/custom-keybindings/tws-<id>-<role>/`.
+- The installer appends `'task-workspaces@local'` to
+  `org.gnome.shell enabled-extensions`.
+- `tws conflicts` reports collisions before a chord is saved.
+
+### GNOME extension and service
+
+- Extension `task-workspaces@local` (GNOME Shell 45–48) deploys to
+  `~/.local/share/gnome-shell/extensions/task-workspaces@local/` and exposes the
+  D-Bus interface `org.gnome.Shell.Extensions.TaskWorkspaces` (window snapshot
+  and launch calls used by the CLI).
+- systemd user unit `~/.config/systemd/user/task-workspaces.service` runs
+  `tws _watch` (20 s reconcile loop, `graphical-session.target`),
+  `ExecStop=tws _checkpoint-all`, `KillMode=process`.
+- Packages/toolchain: `tmux libglib2.0-bin libgtk-3-bin kitty build-essential curl ca-certificates`,
+  plus a pinned rustup-init 1.29.3 (SHA-256 verified) and Rust 1.85+.
+- Config/state: `~/.config/task-workspaces/ID.json` (private permissions) and
+  `~/.config/task-workspaces/.continuity/ID/checkpoint.json` (plus
+  `checkpoint.previous.json`; four generations retained).
+
+### Environment variables
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `TWS_BINARY` | repo `target/release/tws` | Prebuilt CLI for offline installs. |
+| `TWS_INSTALL_OFFLINE` | `0` | `1` skips downloads/builds (with `TWS_BINARY`). |
+| `TWS_INSTALL_HOME` | `~/.local` | Install home. |
+| `TWS_COMMAND` | `tws` | Installed command name. |
+| `TWS_CONFIG_HOME` | `~/.config/task-workspaces` | Config/state root. |
+| `TWS_CONFIG_HOTKEY` | `Control+Alt+Super+W` (`none` skips) | Configuration-launcher hotkey. |
+| `TWS_TERMINAL` | `kitty` | Terminal used to host task sessions. |
+| `TWS_EDITOR` | `$EDITOR` | Editor for `tws edit`. |
+| `TWS_WINDOW_TIMEOUT` | `15` s | How long `load` waits for a launched window to appear. |
+| `TWS_RECORDER_BINARY` | built recorder | Pane recorder binary for continuity. |
+| `TWS_INSTALLED_COMMAND` | `tws` | Self-reference for recursive calls. |
+| `TWS_REPO_SOURCE` | this repository | Source for extension/CLI assets. |
+| `AGENT_COMMAND_CENTER_TMUX_SESSION` | ACC session | tmux session shared with Agent Command Center. |
 
 ## Tmux continuity after reboot
 
