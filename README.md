@@ -444,6 +444,11 @@ With the task’s continuity configuration, `tws` can record and restore support
 
 Run the Bash installer as your desktop user. Build the native CLI with Rust and a C linker, and install tmux if you want terminal-session restoration.
 
+## Requirements
+
+- **Tested on:** Ubuntu 24.04.5 LTS (x86_64) with GNOME Shell 46 on X11 — the workstation VM used for verification.
+- GNOME Shell 45–48 (extension `metadata.json`), tmux, and Rust 1.85+ for the `tws` CLI (`Cargo.toml` `rust-version`)
+
 ## Installer lifecycle
 
 Run these commands from this checkout. The component IDs printed by discovery
