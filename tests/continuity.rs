@@ -4,7 +4,7 @@ use linux_task_workspaces::Store;
 use serde_json::json;
 use std::fs;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 use terminal_fixture::{call, window, Fixture};
@@ -26,26 +26,13 @@ fn wait_output(fixture: &Fixture, target: &str, marker: &str) -> String {
     eprintln!("{result:?}");
     result
 }
-
-/// Recover live structure, cwd and continuously recorded output after server loss.
-/// Parameters: none.
-/// Returns: None; asserts restored state and no job restart while the session remains live.
-#[test]
-fn checkpoint_recovers_session_continuity() {
-    eprintln!("parameters=none");
-    let fixture = Fixture::new();
-    fixture.standalone();
-    let store = Store {
-        root: fixture.root.path().join("profiles"),
-    };
+/// Bind the task window, checkpoint repeatedly and assert bounded generations.
+/// Parameters: fixture - owned isolated server fixture; store - temporary profile storage.
+/// Returns: the bound pane ID.
+fn seed_and_checkpoint(fixture: &Fixture, store: &Store) -> String {
     let pid = fixture.clients.borrow()[0].id();
     fixture.state.borrow_mut()["windows"] = json!([window("task", "kitty", pid)]);
-    call(
-        &["configure", "backup", "--workspace", "3"],
-        &store,
-        &fixture,
-    )
-    .unwrap();
+    call(&["configure", "backup", "--workspace", "3"], store, fixture).unwrap();
     let pane = fixture
         .tmux(&["display-message", "-p", "-t", "=backups:0", "#{pane_id}"])
         .trim()
@@ -58,12 +45,12 @@ fn checkpoint_recovers_session_continuity() {
         "printf '\\n%s\\n' 'history-before-checkpoint'",
     ]);
     fixture.tmux(&["send-keys", "-t", &pane, "Enter"]);
-    wait_output(&fixture, &pane, "history-before-checkpoint");
-    call(&["backup", "checkpoint"], &store, &fixture).unwrap();
+    wait_output(fixture, &pane, "history-before-checkpoint");
+    call(&["backup", "checkpoint"], store, fixture).unwrap();
     let checkpoint = store.root.join(".continuity/backup/checkpoint.json");
     assert!(checkpoint.exists());
     for _ in 0..8 {
-        call(&["backup", "checkpoint"], &store, &fixture).unwrap();
+        call(&["backup", "checkpoint"], store, fixture).unwrap();
     }
     let generations = fs::read_dir(checkpoint.parent().unwrap())
         .unwrap()
@@ -74,32 +61,42 @@ fn checkpoint_recovers_session_continuity() {
         generations <= 4,
         "unbounded snapshot duplication: {generations}"
     );
-    let expected = call(&["backup", "show"], &store, &fixture).unwrap();
+    pane
+}
+
+/// Assert rejected checkpoint shapes preserve the saved profile and recorded history.
+/// Parameters: fixture - owned isolated server fixture; store - temporary profile storage; pane - bound pane ID.
+/// Returns: None.
+fn assert_checkpoint_rejections(fixture: &Fixture, store: &Store, pane: &str) {
+    let expected = call(&["backup", "show"], store, fixture).unwrap();
     for args in [
         vec!["backup", "checkpoint", "extra"],
         vec!["missing", "checkpoint"],
         vec!["_checkpoint-all", "extra"],
         vec!["unknown"],
     ] {
-        assert!(call(&args, &store, &fixture).is_err());
-        assert_eq!(
-            call(&["backup", "show"], &store, &fixture).unwrap(),
-            expected
-        );
+        assert!(call(&args, store, fixture).is_err());
+        assert_eq!(call(&["backup", "show"], store, fixture).unwrap(), expected);
         assert!(fixture
-            .tmux(&["capture-pane", "-p", "-S", "-", "-t", &pane])
+            .tmux(&["capture-pane", "-p", "-S", "-", "-t", pane])
             .contains("history-before-checkpoint"));
     }
+}
+
+/// Restructure the session, record new output and capture the PID baseline.
+/// Parameters: fixture - owned isolated server fixture; store - temporary profile storage; pane - bound pane ID.
+/// Returns: the new working directory and the pane PID baseline.
+fn restructure_and_record(fixture: &Fixture, store: &Store, pane: &str) -> (PathBuf, String) {
     let cwd = fixture.root.path().join("work dir");
     fs::create_dir(&cwd).unwrap();
     fixture.tmux(&[
         "send-keys",
         "-t",
-        &pane,
+        pane,
         "-l",
         &format!("cd '{}'", cwd.display()),
     ]);
-    fixture.tmux(&["send-keys", "-t", &pane, "Enter"]);
+    fixture.tmux(&["send-keys", "-t", pane, "Enter"]);
     fixture.tmux(&["move-window", "-s", "=backups:0", "-t", "=backups:3"]);
     fixture.tmux(&[
         "split-window",
@@ -119,19 +116,19 @@ fn checkpoint_recovers_session_continuity() {
         "-c",
         cwd.to_str().unwrap(),
     ]);
-    call(&["_checkpoint-all"], &store, &fixture).unwrap();
-    call(&["_startup"], &store, &fixture).unwrap();
+    call(&["_checkpoint-all"], store, fixture).unwrap();
+    call(&["_startup"], store, fixture).unwrap();
     let before_pids = fixture.tmux(&["list-panes", "-s", "-t", "=backups", "-F", "#{pane_pid}"]);
     fixture.tmux(&[
         "send-keys",
         "-t",
-        &pane,
+        pane,
         "-l",
         "printf '\\n%s\\n' 'output-after-last-checkpoint'",
     ]);
-    fixture.tmux(&["send-keys", "-t", &pane, "Enter"]);
-    wait_output(&fixture, &pane, "output-after-last-checkpoint");
-    let stream = fixture.tmux(&["show-options", "-p", "-v", "-t", &pane, "@tws-record-path"]);
+    fixture.tmux(&["send-keys", "-t", pane, "Enter"]);
+    wait_output(fixture, pane, "output-after-last-checkpoint");
+    let stream = fixture.tmux(&["show-options", "-p", "-v", "-t", pane, "@tws-record-path"]);
     let start = Instant::now();
     while !fs::read_to_string(stream.trim())
         .unwrap_or_default()
@@ -140,11 +137,18 @@ fn checkpoint_recovers_session_continuity() {
         assert!(start.elapsed() < Duration::from_secs(5));
         std::thread::sleep(Duration::from_millis(20));
     }
+    (cwd, before_pids)
+}
+
+/// Assert recovery after server loss restores structure, cwd, output and jobs.
+/// Parameters: fixture - owned isolated server fixture; store - temporary profile storage; cwd - restructured working directory; before_pids - pane PID baseline.
+/// Returns: None.
+fn assert_recovery(fixture: &Fixture, store: &Store, cwd: &Path, before_pids: &str) {
     fixture.tmux(&["kill-server"]);
     fixture.state.borrow_mut()["windows"] = json!([]);
     fixture.actions.borrow_mut().clear();
-    call(&["_startup"], &store, &fixture).unwrap();
-    let restored = wait_output(&fixture, "=backups:3.0", "output-after-last-checkpoint");
+    call(&["_startup"], store, fixture).unwrap();
+    let restored = wait_output(fixture, "=backups:3.0", "output-after-last-checkpoint");
     assert!(restored.contains("history-before-checkpoint"));
     assert_eq!(
         fixture.tmux(&["list-windows", "-t", "=backups", "-F", "#{window_index}"]),
@@ -166,7 +170,7 @@ fn checkpoint_recovers_session_continuity() {
     );
     let restored_pids = fixture.tmux(&["list-panes", "-s", "-t", "=backups", "-F", "#{pane_pid}"]);
     assert_ne!(before_pids, restored_pids);
-    call(&["_startup"], &store, &fixture).unwrap();
+    call(&["_startup"], store, fixture).unwrap();
     assert_eq!(
         fixture.tmux(&["list-panes", "-s", "-t", "=backups", "-F", "#{pane_pid}"]),
         restored_pids
@@ -177,6 +181,23 @@ fn checkpoint_recovers_session_continuity() {
         .unwrap()
         .iter()
         .all(|w| w["workspace"] == 2));
+}
+
+/// Recover live structure, cwd and continuously recorded output after server loss.
+/// Parameters: none.
+/// Returns: None; asserts restored state and no job restart while the session remains live.
+#[test]
+fn checkpoint_recovers_session_continuity() {
+    eprintln!("parameters=none");
+    let fixture = Fixture::new();
+    fixture.standalone();
+    let store = Store {
+        root: fixture.root.path().join("profiles"),
+    };
+    let pane = seed_and_checkpoint(&fixture, &store);
+    assert_checkpoint_rejections(&fixture, &store, &pane);
+    let (cwd, before_pids) = restructure_and_record(&fixture, &store, &pane);
+    assert_recovery(&fixture, &store, &cwd, &before_pids);
     eprintln!("None");
 }
 
@@ -497,25 +518,19 @@ fn checkpoint_resumes_harbor_job() {
     assert_eq!(fs::read_to_string(&marker).unwrap(), "resumed\n");
     eprintln!("None");
 }
-
-/// Reuse durable pane history during public checkpoints while recording new output.
-/// Parameters: none.
-/// Returns: None; asserts no recurring history capture and complete recovery after pruning.
-#[test]
-fn repeated_checkpoints_reuse_history_and_keep_streamed_output() {
-    eprintln!("parameters=none");
-    use std::os::unix::fs::PermissionsExt;
-    let fixture = Fixture::new();
-    fixture.standalone();
-    let store = Store {
-        root: fixture.root.path().join("profiles"),
-    };
+/// Seed the incremental task and capture the first checkpoint descriptor.
+/// Parameters: fixture - owned isolated server fixture; store - temporary profile storage.
+/// Returns: the bound pane ID, manifest path, initial descriptor and initial capture bytes.
+fn seed_incremental(
+    fixture: &Fixture,
+    store: &Store,
+) -> (String, PathBuf, serde_json::Value, Vec<u8>) {
     let pid = fixture.clients.borrow()[0].id();
     fixture.state.borrow_mut()["windows"] = json!([window("task", "kitty", pid)]);
     call(
         &["configure", "incremental", "--workspace", "3"],
-        &store,
-        &fixture,
+        store,
+        fixture,
     )
     .unwrap();
     let pane = fixture
@@ -530,8 +545,8 @@ fn repeated_checkpoints_reuse_history_and_keep_streamed_output() {
         "printf '\\nbase-history-marker\\n'",
     ]);
     fixture.tmux(&["send-keys", "-t", &pane, "Enter"]);
-    wait_output(&fixture, &pane, "base-history-marker");
-    call(&["incremental", "checkpoint"], &store, &fixture).unwrap();
+    wait_output(fixture, &pane, "base-history-marker");
+    call(&["incremental", "checkpoint"], store, fixture).unwrap();
     let manifest_path = store.root.join(".continuity/incremental/checkpoint.json");
     let first: serde_json::Value =
         serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
@@ -541,6 +556,21 @@ fn repeated_checkpoints_reuse_history_and_keep_streamed_output() {
     let initial: serde_json::Value =
         serde_json::from_slice(&fs::read(descriptor_path).unwrap()).unwrap();
     let initial_capture = fs::read(initial["capture"].as_str().unwrap()).unwrap();
+    (pane, manifest_path, initial, initial_capture)
+}
+
+/// Assert repeated checkpoints reuse the durable base while recording new output.
+/// Parameters: fixture - owned isolated server fixture; store - temporary profile storage; pane - bound pane ID; manifest_path - checkpoint manifest; initial - initial replay descriptor; initial_capture - initial capture bytes.
+/// Returns: None.
+fn assert_incremental_reuse(
+    fixture: &Fixture,
+    store: &Store,
+    pane: &str,
+    manifest_path: &Path,
+    initial: &serde_json::Value,
+    initial_capture: &[u8],
+) {
+    use std::os::unix::fs::PermissionsExt;
     let bin = fixture.root.path().join("bin");
     fs::create_dir(&bin).unwrap();
     let shim = bin.join("tmux");
@@ -550,17 +580,17 @@ fn repeated_checkpoints_reuse_history_and_keep_streamed_output() {
     fixture.tmux(&[
         "send-keys",
         "-t",
-        &pane,
+        pane,
         "-l",
         "printf '\\nstream-after-base-marker\\n'",
     ]);
-    fixture.tmux(&["send-keys", "-t", &pane, "Enter"]);
+    fixture.tmux(&["send-keys", "-t", pane, "Enter"]);
     for _ in 0..6 {
-        call(&["incremental", "checkpoint"], &store, &fixture).unwrap();
+        call(&["incremental", "checkpoint"], store, fixture).unwrap();
     }
-    call(&["_checkpoint-all"], &store, &fixture).unwrap();
+    call(&["_checkpoint-all"], store, fixture).unwrap();
     let latest: serde_json::Value =
-        serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        serde_json::from_slice(&fs::read(manifest_path).unwrap()).unwrap();
     let descriptor_path = latest["sessions"][0]["windows"][0]["panes"][0]["restore"]
         .as_str()
         .unwrap();
@@ -584,11 +614,40 @@ fn repeated_checkpoints_reuse_history_and_keep_streamed_output() {
         );
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// Assert recovery after server loss replays both the base history and streamed output.
+/// Parameters: fixture - owned isolated server fixture; store - temporary profile storage.
+/// Returns: None.
+fn assert_streamed_recovery(fixture: &Fixture, store: &Store) {
     fixture.tmux(&["kill-server"]);
     fixture.state.borrow_mut()["windows"] = json!([]);
-    call(&["_startup"], &store, &fixture).unwrap();
-    let restored = wait_output(&fixture, "=backups:0", "stream-after-base-marker");
+    call(&["_startup"], store, fixture).unwrap();
+    let restored = wait_output(fixture, "=backups:0", "stream-after-base-marker");
     assert!(restored.contains("base-history-marker"));
+}
+
+/// Reuse durable pane history during public checkpoints while recording new output.
+/// Parameters: none.
+/// Returns: None; asserts no recurring history capture and complete recovery after pruning.
+#[test]
+fn repeated_checkpoints_reuse_history_and_keep_streamed_output() {
+    eprintln!("parameters=none");
+    let fixture = Fixture::new();
+    fixture.standalone();
+    let store = Store {
+        root: fixture.root.path().join("profiles"),
+    };
+    let (pane, manifest_path, initial, initial_capture) = seed_incremental(&fixture, &store);
+    assert_incremental_reuse(
+        &fixture,
+        &store,
+        &pane,
+        &manifest_path,
+        &initial,
+        &initial_capture,
+    );
+    assert_streamed_recovery(&fixture, &store);
     eprintln!("None");
 }
 

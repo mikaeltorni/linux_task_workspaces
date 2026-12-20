@@ -182,6 +182,71 @@ fn boot_probe_child() {
     }
     eprintln!("None");
 }
+/// Run one boot-probe scenario on a fresh private bus and child process.
+/// Parameters: ready_after - systemd readiness delay; values - manager environment values; display - DISPLAY override; auth - XAUTHORITY override; expected - expected probe output lines.
+/// Returns: None; asserts the child probe succeeded.
+fn run_boot_probe_case(
+    ready_after: Option<usize>,
+    values: Vec<&str>,
+    display: Option<&str>,
+    auth: Option<&str>,
+    expected: Vec<&str>,
+) {
+    let bus = PrivateBus::start();
+    let connection = ready_after.map(|delay| {
+        zbus::blocking::connection::Builder::address(bus.address.as_str())
+            .unwrap()
+            .name("org.freedesktop.systemd1")
+            .unwrap()
+            .serve_at(
+                "/org/freedesktop/systemd1",
+                EnvironmentManager {
+                    calls: AtomicUsize::new(0),
+                    ready_after: delay,
+                    values: values.into_iter().map(String::from).collect(),
+                },
+            )
+            .unwrap()
+            .build()
+            .unwrap()
+    });
+    let root = tempfile::tempdir().unwrap();
+    let mut child = Command::new(std::env::current_exe().unwrap());
+    child
+        .args(["--exact", "boot_probe_child"])
+        .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+        .env("TWS_BOOT_PROBE_ROOT", root.path())
+        .env(
+            "TWS_BOOT_PROBE_EXPECTED",
+            serde_json::to_string(&expected).unwrap(),
+        );
+    for name in [
+        "DISPLAY",
+        "WAYLAND_DISPLAY",
+        "XAUTHORITY",
+        "XDG_SESSION_TYPE",
+        "TWS_EDIT_ID",
+        "TWS_LOAD_ID",
+        "TMUX",
+        "UNRELATED",
+    ] {
+        child.env_remove(name);
+    }
+    if let Some(display) = display {
+        child.env("DISPLAY", display);
+    }
+    if let Some(auth) = auth {
+        child.env("XAUTHORITY", auth);
+    }
+    let output = child.output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    drop(connection);
+}
 
 /// Reproduce early service startup and later display import on private buses.
 /// Parameters: none.
@@ -229,60 +294,7 @@ fn startup_uses_current_desktop_environment() {
         ),
         (None, vec![], Some(":77"), None, vec![":77\n\n\n\n\n"]),
     ] {
-        let bus = PrivateBus::start();
-        let connection = ready_after.map(|delay| {
-            zbus::blocking::connection::Builder::address(bus.address.as_str())
-                .unwrap()
-                .name("org.freedesktop.systemd1")
-                .unwrap()
-                .serve_at(
-                    "/org/freedesktop/systemd1",
-                    EnvironmentManager {
-                        calls: AtomicUsize::new(0),
-                        ready_after: delay,
-                        values: values.into_iter().map(String::from).collect(),
-                    },
-                )
-                .unwrap()
-                .build()
-                .unwrap()
-        });
-        let root = tempfile::tempdir().unwrap();
-        let mut child = Command::new(std::env::current_exe().unwrap());
-        child
-            .args(["--exact", "boot_probe_child"])
-            .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
-            .env("TWS_BOOT_PROBE_ROOT", root.path())
-            .env(
-                "TWS_BOOT_PROBE_EXPECTED",
-                serde_json::to_string(&expected).unwrap(),
-            );
-        for name in [
-            "DISPLAY",
-            "WAYLAND_DISPLAY",
-            "XAUTHORITY",
-            "XDG_SESSION_TYPE",
-            "TWS_EDIT_ID",
-            "TWS_LOAD_ID",
-            "TMUX",
-            "UNRELATED",
-        ] {
-            child.env_remove(name);
-        }
-        if let Some(display) = display {
-            child.env("DISPLAY", display);
-        }
-        if let Some(auth) = auth {
-            child.env("XAUTHORITY", auth);
-        }
-        let output = child.output().unwrap();
-        assert!(
-            output.status.success(),
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        drop(connection);
+        run_boot_probe_case(ready_after, values, display, auth, expected);
     }
     eprintln!("None");
 }

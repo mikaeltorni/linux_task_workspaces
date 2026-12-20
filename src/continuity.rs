@@ -309,13 +309,10 @@ fn save_capture(
     Ok(result)
 }
 
-/// Snapshot live task structure, reusing durable bases while pane recording stays continuous.
-/// Parameters: store - private task store; profile - saved task identity and session bindings.
-/// Returns: success without modifying the saved GUI layout or replacing missing sessions.
-pub(crate) fn checkpoint(store: &Store, profile: &Value) -> Result<()> {
-    eprintln!("store={:?}, profile={profile}", store.root);
-    let id = text(profile, "id");
-    store.path(id)?;
+/// Prepare the continuity root and a fresh generation directory for one checkpoint.
+/// Parameters: store - private task store; id - task ID whose checkpoint is written.
+/// Returns: the task continuity root, the latest previous checkpoint and the new generation path.
+fn checkpoint_generation(store: &Store, id: &str) -> Result<(PathBuf, Option<Value>, PathBuf)> {
     let root = store.root.join(".continuity").join(id);
     directory(&store.root.join(".continuity"))?;
     directory(&root)?;
@@ -328,6 +325,178 @@ pub(crate) fn checkpoint(store: &Store, profile: &Value) -> Result<()> {
             .as_nanos()
     ));
     directory(&generation)?;
+    Ok((root, previous, generation))
+}
+
+/// Per-session capture inputs shared by every pane of one bound session.
+struct SessionCapture<'a> {
+    socket: &'a str,
+    target: String,
+    stream_root: PathBuf,
+    generation: &'a Path,
+    session_index: usize,
+    previous: Option<&'a Value>,
+}
+
+/// Capture one live pane into the new generation and link its replay descriptor.
+/// Parameters: session - per-session capture inputs; fields - split pane list fields; snapshot - session snapshot being annotated.
+/// Returns: success after the pane replay descriptor is linked into the snapshot.
+fn checkpoint_pane(session: &SessionCapture, fields: &[&str], snapshot: &mut Value) -> Result<()> {
+    let socket = session.socket;
+    let target = &session.target;
+    let stream_root = &session.stream_root;
+    let generation = session.generation;
+    let session_index = session.session_index;
+    let previous = session.previous;
+    let number = fields[0].parse::<u64>()?;
+    let pane = fields[1];
+    let pid = fields[2].parse()?;
+    let stream = stream_root.join(format!("{}.ansi", pane.trim_start_matches('%')));
+    let registered = tmux::run(
+        socket,
+        &["show-options", "-p", "-v", "-t", pane, "@tws-record-path"],
+    )
+    .unwrap_or_default();
+    let continuous = fields[3] == "1";
+    require_managed_pipe(continuous, registered.trim(), &stream, pane)?;
+    if !continuous {
+        start_recorder(socket, pane, &stream)?;
+    }
+    let capture = generation.join(format!(
+        "session-{}-{}.ansi",
+        session_index,
+        pane.trim_start_matches('%')
+    ));
+    let mut replay = save_capture(socket, pane, &capture, &stream, previous, continuous)?;
+    replay["jobs"] = json!(harbor::discover(pid)?);
+    let restore = generation.join(format!(
+        "session-{}-{}.json",
+        session_index,
+        pane.trim_start_matches('%')
+    ));
+    atomic(&restore, &replay)?;
+    let window = snapshot["windows"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|w| w["index"] == number)
+        .ok_or("Checkpoint window disappeared")?;
+    let pane_number = tmux::run(
+        socket,
+        &["display-message", "-p", "-t", pane, "#{pane_index}"],
+    )?;
+    // Pane base-index may be nonzero; list order establishes the saved layout mapping.
+    let ordered = tmux::run(
+        socket,
+        &[
+            "list-panes",
+            "-t",
+            &format!("{target}:{number}"),
+            "-F",
+            "#{pane_index}",
+        ],
+    )?;
+    let index = ordered
+        .lines()
+        .position(|s| s == pane_number.trim())
+        .ok_or("Checkpoint pane disappeared")?;
+    window["panes"][index]["restore"] = json!(restore);
+    Ok(())
+}
+
+/// Capture one bound tmux session, or retain its previous snapshot when it is gone.
+/// Parameters: store - private task store; previous - validated prior checkpoint; generation - new checkpoint generation; socket - tmux server; name - session name; sessions - collected session snapshots.
+/// Returns: success after the session snapshot is collected or the previous one retained.
+fn checkpoint_binding(
+    store: &Store,
+    previous: Option<&Value>,
+    generation: &Path,
+    socket: &str,
+    name: &str,
+    sessions: &mut Vec<Value>,
+) -> Result<()> {
+    let target = format!("={name}");
+    if tmux::run(socket, &["has-session", "-t", &target]).is_err() {
+        if let Some(old) = previous
+            .and_then(|p| p["sessions"].as_array())
+            .and_then(|a| {
+                a.iter()
+                    .find(|s| text(s, "socket") == socket && text(s, "name") == name)
+            })
+        {
+            sessions.push(old.clone());
+        }
+        return Ok(());
+    }
+    let identity = epoch(socket, &target)?;
+    let stream_root = store.root.join(".continuity/streams").join(&identity);
+    directory(&stream_root)?;
+    let mut snapshot = tmux::snapshot(socket, name)?;
+    snapshot["epoch"] = json!(identity);
+    let panes = tmux::run(
+        socket,
+        &[
+            "list-panes",
+            "-s",
+            "-t",
+            &target,
+            "-F",
+            "#{window_index}|#{pane_id}|#{pane_pid}|#{pane_pipe}",
+        ],
+    )?;
+    for line in panes.lines() {
+        let fields: Vec<_> = line.split('|').collect();
+        if fields.len() != 4 {
+            return Err("Invalid tmux continuity pane data".into());
+        }
+        let capture = SessionCapture {
+            socket,
+            target: target.clone(),
+            stream_root: stream_root.clone(),
+            generation,
+            session_index: sessions.len(),
+            previous,
+        };
+        checkpoint_pane(&capture, &fields, &mut snapshot)?;
+    }
+    sessions.push(snapshot);
+    Ok(())
+}
+
+/// Publish the collected session snapshots as the new checkpoint and prune old generations.
+/// Parameters: root - task continuity root; generation - new checkpoint generation; sessions - collected session snapshots; previous - prior checkpoint to retain as fallback.
+/// Returns: success after the checkpoint manifest is written, or an empty-sessions no-op.
+fn write_checkpoint(
+    root: &Path,
+    generation: &Path,
+    sessions: Vec<Value>,
+    previous: Option<Value>,
+) -> Result<()> {
+    if sessions.is_empty() {
+        fs::remove_dir_all(generation)?;
+        eprintln!("Ok(())");
+        return Ok(());
+    }
+    if let Some(old) = previous {
+        atomic(&root.join("checkpoint.previous.json"), &old)?;
+    }
+    atomic(
+        &root.join("checkpoint.json"),
+        &json!({"version":1,"sessions":sessions}),
+    )?;
+    prune(root)?;
+    eprintln!("Ok(())");
+    Ok(())
+}
+
+/// Snapshot live task structure, reusing durable bases while pane recording stays continuous.
+/// Parameters: store - private task store; profile - saved task identity and session bindings.
+/// Returns: success without modifying the saved GUI layout or replacing missing sessions.
+pub(crate) fn checkpoint(store: &Store, profile: &Value) -> Result<()> {
+    eprintln!("store={:?}, profile={profile}", store.root);
+    let id = text(profile, "id");
+    store.path(id)?;
+    let (root, previous, generation) = checkpoint_generation(store, id)?;
     let mut sessions = vec![];
     let mut seen = BTreeSet::new();
     for window in profile["windows"]
@@ -344,120 +513,17 @@ pub(crate) fn checkpoint(store: &Store, profile: &Value) -> Result<()> {
             if !seen.insert((socket.to_owned(), name.to_owned())) {
                 continue;
             }
-            let target = format!("={name}");
-            if tmux::run(socket, &["has-session", "-t", &target]).is_err() {
-                if let Some(old) = previous
-                    .as_ref()
-                    .and_then(|p| p["sessions"].as_array())
-                    .and_then(|a| {
-                        a.iter()
-                            .find(|s| text(s, "socket") == socket && text(s, "name") == name)
-                    })
-                {
-                    sessions.push(old.clone());
-                }
-                continue;
-            }
-            let identity = epoch(socket, &target)?;
-            let stream_root = store.root.join(".continuity/streams").join(&identity);
-            directory(&stream_root)?;
-            let mut snapshot = tmux::snapshot(socket, name)?;
-            snapshot["epoch"] = json!(identity);
-            let panes = tmux::run(
+            checkpoint_binding(
+                store,
+                previous.as_ref(),
+                &generation,
                 socket,
-                &[
-                    "list-panes",
-                    "-s",
-                    "-t",
-                    &target,
-                    "-F",
-                    "#{window_index}|#{pane_id}|#{pane_pid}|#{pane_pipe}",
-                ],
+                name,
+                &mut sessions,
             )?;
-            for line in panes.lines() {
-                let fields: Vec<_> = line.split('|').collect();
-                if fields.len() != 4 {
-                    return Err("Invalid tmux continuity pane data".into());
-                }
-                let number = fields[0].parse::<u64>()?;
-                let pane = fields[1];
-                let pid = fields[2].parse()?;
-                let stream = stream_root.join(format!("{}.ansi", pane.trim_start_matches('%')));
-                let registered = tmux::run(
-                    socket,
-                    &["show-options", "-p", "-v", "-t", pane, "@tws-record-path"],
-                )
-                .unwrap_or_default();
-                let continuous = fields[3] == "1";
-                require_managed_pipe(continuous, registered.trim(), &stream, pane)?;
-                if !continuous {
-                    start_recorder(socket, pane, &stream)?;
-                }
-                let capture = generation.join(format!(
-                    "session-{}-{}.ansi",
-                    sessions.len(),
-                    pane.trim_start_matches('%')
-                ));
-                let mut replay = save_capture(
-                    socket,
-                    pane,
-                    &capture,
-                    &stream,
-                    previous.as_ref(),
-                    continuous,
-                )?;
-                replay["jobs"] = json!(harbor::discover(pid)?);
-                let restore = generation.join(format!(
-                    "session-{}-{}.json",
-                    sessions.len(),
-                    pane.trim_start_matches('%')
-                ));
-                atomic(&restore, &replay)?;
-                let window = snapshot["windows"]
-                    .as_array_mut()
-                    .unwrap()
-                    .iter_mut()
-                    .find(|w| w["index"] == number)
-                    .ok_or("Checkpoint window disappeared")?;
-                let pane_number = tmux::run(
-                    socket,
-                    &["display-message", "-p", "-t", pane, "#{pane_index}"],
-                )?;
-                // Pane base-index may be nonzero; list order establishes the saved layout mapping.
-                let ordered = tmux::run(
-                    socket,
-                    &[
-                        "list-panes",
-                        "-t",
-                        &format!("{target}:{number}"),
-                        "-F",
-                        "#{pane_index}",
-                    ],
-                )?;
-                let index = ordered
-                    .lines()
-                    .position(|s| s == pane_number.trim())
-                    .ok_or("Checkpoint pane disappeared")?;
-                window["panes"][index]["restore"] = json!(restore);
-            }
-            sessions.push(snapshot);
         }
     }
-    if sessions.is_empty() {
-        fs::remove_dir_all(generation)?;
-        eprintln!("Ok(())");
-        return Ok(());
-    }
-    if let Some(old) = previous {
-        atomic(&root.join("checkpoint.previous.json"), &old)?;
-    }
-    atomic(
-        &root.join("checkpoint.json"),
-        &json!({"version":1,"sessions":sessions}),
-    )?;
-    prune(&root)?;
-    eprintln!("Ok(())");
-    Ok(())
+    write_checkpoint(&root, &generation, sessions, previous)
 }
 
 /// Remove obsolete snapshot generations while retaining manifests and recent replay inputs.

@@ -45,7 +45,10 @@ fn string(data: &[u8], offset: &mut usize, utf16: bool) -> Result<String> {
     })
 }
 
-pub fn decode(data: &[u8]) -> Result<Vec<Value>> {
+/// Validate the SNSS header and supported session format version.
+/// Parameters: data - raw Chromium session file bytes.
+/// Returns: success for a supported plaintext session file, or a format error.
+fn check_header(data: &[u8]) -> Result<()> {
     if data.get(..4) != Some(b"SNSS") {
         return Err("Not a Chromium session file".into());
     }
@@ -54,81 +57,83 @@ pub fn decode(data: &[u8]) -> Result<Vec<Value>> {
             "Encrypted/unsupported Chromium session format; configure explicit browser URLs".into(),
         );
     }
-    let mut tabs: BTreeMap<i32, Tab> = BTreeMap::new();
-    let mut windows: BTreeMap<i32, Value> = BTreeMap::new();
-    let mut offset = 8;
-    while offset + 2 <= data.len() {
-        let size = u16::from_le_bytes([data[offset], data[offset + 1]]) as usize;
-        offset += 2;
-        if size == 0 {
-            return Err("Empty Chromium session command".into());
+    Ok(())
+}
+
+/// Apply one decoded session command to the tab and window tables.
+/// Parameters: tabs - decoded tab records keyed by tab ID; windows - decoded windows keyed by window ID; id - command ID; p - command payload.
+/// Returns: success after the command is applied, or a truncated-record error.
+fn apply_command(
+    tabs: &mut BTreeMap<i32, Tab>,
+    windows: &mut BTreeMap<i32, Value>,
+    id: u8,
+    p: &[u8],
+) -> Result<()> {
+    match id {
+        0 => {
+            let wid = int(p, 0)?;
+            tabs.entry(int(p, 4)?).or_default().window = wid;
+            windows.entry(wid).or_insert(json!({"session_id":wid}));
         }
-        if offset + size > data.len() {
-            break;
-        } // Chrome can be writing the tail.
-        let id = data[offset];
-        let p = &data[offset + 1..offset + size];
-        offset += size;
-        match id {
-            0 => {
-                let wid = int(p, 0)?;
-                tabs.entry(int(p, 4)?).or_default().window = wid;
-                windows.entry(wid).or_insert(json!({"session_id":wid}));
-            }
-            2 => {
-                tabs.entry(int(p, 0)?).or_default().order = int(p, 4)?;
-            }
-            6 => {
-                let tid = int(p, 4)?;
-                let nav = int(p, 8)?;
-                let mut at = 12;
-                let url = string(p, &mut at, false)?;
-                let title = string(p, &mut at, true)?;
-                tabs.entry(tid)
-                    .or_default()
-                    .navigations
-                    .insert(nav, (url, title));
-            }
-            7 => {
-                tabs.entry(int(p, 0)?).or_default().selected = int(p, 4)?;
-            }
-            8 => {
-                let wid = int(p, 0)?;
-                windows.entry(wid).or_insert(json!({"session_id":wid}))["selected_tab"] =
-                    json!(int(p, 4)?);
-            }
-            14 => {
-                let wid = int(p, 0)?;
-                let w = windows.entry(wid).or_insert(json!({"session_id":wid}));
-                w["rect"] = json!([int(p, 4)?, int(p, 8)?, int(p, 12)?, int(p, 16)?]);
-            }
-            16 => {
-                tabs.remove(&int(p, 0)?);
-            }
-            17 => {
-                let wid = int(p, 0)?;
-                windows.remove(&wid);
-                tabs.retain(|_, t| t.window != wid);
-            }
-            23 => {
-                let wid = int(p, 4)?;
-                let mut at = 8;
-                let workspace = string(p, &mut at, false)?;
-                windows.entry(wid).or_insert(json!({"session_id":wid}))["workspace"] =
-                    json!(workspace);
-            }
-            24 => {
-                let tid = int(p, 0)?;
-                let start = int(p, 4)?;
-                let count = int(p, 8)?;
-                if let Some(t) = tabs.get_mut(&tid) {
-                    t.navigations
-                        .retain(|idx, _| *idx < start || *idx >= start + count);
-                }
-            }
-            _ => {}
+        2 => {
+            tabs.entry(int(p, 0)?).or_default().order = int(p, 4)?;
         }
+        6 => {
+            let tid = int(p, 4)?;
+            let nav = int(p, 8)?;
+            let mut at = 12;
+            let url = string(p, &mut at, false)?;
+            let title = string(p, &mut at, true)?;
+            tabs.entry(tid)
+                .or_default()
+                .navigations
+                .insert(nav, (url, title));
+        }
+        7 => {
+            tabs.entry(int(p, 0)?).or_default().selected = int(p, 4)?;
+        }
+        8 => {
+            let wid = int(p, 0)?;
+            windows.entry(wid).or_insert(json!({"session_id":wid}))["selected_tab"] =
+                json!(int(p, 4)?);
+        }
+        14 => {
+            let wid = int(p, 0)?;
+            let w = windows.entry(wid).or_insert(json!({"session_id":wid}));
+            w["rect"] = json!([int(p, 4)?, int(p, 8)?, int(p, 12)?, int(p, 16)?]);
+        }
+        16 => {
+            tabs.remove(&int(p, 0)?);
+        }
+        17 => {
+            let wid = int(p, 0)?;
+            windows.remove(&wid);
+            tabs.retain(|_, t| t.window != wid);
+        }
+        23 => {
+            let wid = int(p, 4)?;
+            let mut at = 8;
+            let workspace = string(p, &mut at, false)?;
+            windows.entry(wid).or_insert(json!({"session_id":wid}))["workspace"] = json!(workspace);
+        }
+        24 => {
+            let tid = int(p, 0)?;
+            let start = int(p, 4)?;
+            let count = int(p, 8)?;
+            if let Some(t) = tabs.get_mut(&tid) {
+                t.navigations
+                    .retain(|idx, _| *idx < start || *idx >= start + count);
+            }
+        }
+        _ => {}
     }
+    Ok(())
+}
+
+/// Build the public window list with usable URLs from decoded tabs and windows.
+/// Parameters: tabs - decoded tab records keyed by tab ID; windows - decoded windows keyed by window ID.
+/// Returns: windows carrying at least one supported URL, with urls, titles and active title.
+fn collect_windows(tabs: BTreeMap<i32, Tab>, windows: BTreeMap<i32, Value>) -> Vec<Value> {
     let mut result = vec![];
     for (wid, mut w) in windows {
         let mut ordered: Vec<&Tab> = tabs.values().filter(|t| t.window == wid).collect();
@@ -164,7 +169,32 @@ pub fn decode(data: &[u8]) -> Result<Vec<Value>> {
             result.push(w);
         }
     }
-    Ok(result)
+    result
+}
+
+/// Decode a Chromium SNSS session file into windows with their navigable URLs.
+/// Parameters: data - raw session file bytes.
+/// Returns: windows with usable URLs, or a malformed/unsupported session error.
+pub fn decode(data: &[u8]) -> Result<Vec<Value>> {
+    check_header(data)?;
+    let mut tabs: BTreeMap<i32, Tab> = BTreeMap::new();
+    let mut windows: BTreeMap<i32, Value> = BTreeMap::new();
+    let mut offset = 8;
+    while offset + 2 <= data.len() {
+        let size = u16::from_le_bytes([data[offset], data[offset + 1]]) as usize;
+        offset += 2;
+        if size == 0 {
+            return Err("Empty Chromium session command".into());
+        }
+        if offset + size > data.len() {
+            break;
+        } // Chrome can be writing the tail.
+        let id = data[offset];
+        let p = &data[offset + 1..offset + size];
+        offset += size;
+        apply_command(&mut tabs, &mut windows, id, p)?;
+    }
+    Ok(collect_windows(tabs, windows))
 }
 
 pub fn discover(snapshot: &Value) -> Vec<Value> {
