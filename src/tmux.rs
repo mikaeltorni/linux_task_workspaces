@@ -283,6 +283,120 @@ pub fn snapshot(socket: &str, name: &str) -> Result<Value> {
     Ok(result)
 }
 
+/// Decide whether the saved session must be (re)created, killing a fresh empty one first.
+/// Parameters: socket - tmux server; exact - exact session target; session - saved session descriptor.
+/// Returns: true when restore should proceed, false when a live session is preserved.
+fn session_needs_restore(socket: &str, exact: &str, session: &Value) -> Result<bool> {
+    if run(socket, &["has-session", "-t", exact]).is_err() {
+        return Ok(true);
+    }
+    if session["replace_empty"] == true && fresh_empty(session)? {
+        run(socket, &["kill-session", "-t", exact])?;
+        return Ok(true);
+    }
+    eprintln!("Ok(())");
+    Ok(false)
+}
+
+/// Resolve the working directory of a saved pane, falling back to the user home.
+/// Parameters: home - user home path; p - saved pane descriptor.
+/// Returns: the pane's existing cwd, or the home directory.
+fn pane_cwd(home: &Path, p: &Value) -> String {
+    let d = text(p, "cwd");
+    if Path::new(d).is_dir() {
+        d.to_string()
+    } else {
+        home.to_string_lossy().into_owned()
+    }
+}
+
+/// Recreate one saved window with its panes and restore its layout, selection and index.
+/// Parameters: socket - tmux server; exact - exact session target; name - session name; i - zero-based window position; w - saved window descriptor; panes - saved panes of the window.
+/// Returns: the new window ID when the window is the active one, or None.
+fn restore_window(
+    socket: &str,
+    exact: &str,
+    name: &str,
+    i: usize,
+    w: &Value,
+    panes: &[Value],
+) -> Result<Option<String>> {
+    if panes.is_empty() {
+        return Ok(None);
+    }
+    let home = home();
+    let cwd = pane_cwd(&home, &panes[0]);
+    let wid = if i == 0 {
+        create_pane(
+            socket,
+            &[
+                "new-session",
+                "-d",
+                "-P",
+                "-F",
+                "#{window_id}",
+                "-s",
+                name,
+                "-n",
+                text(w, "name"),
+                "-c",
+                &cwd,
+            ],
+            &panes[0],
+        )?
+    } else {
+        create_pane(
+            socket,
+            &[
+                "new-window",
+                "-d",
+                "-P",
+                "-F",
+                "#{window_id}",
+                "-t",
+                &format!("{exact}:"),
+                "-n",
+                text(w, "name"),
+                "-c",
+                &cwd,
+            ],
+            &panes[0],
+        )?
+    };
+    let wid = wid.trim();
+    let index = w["index"].as_u64().ok_or("Invalid tmux window index")?;
+    let current_index = run(
+        socket,
+        &["display-message", "-p", "-t", wid, "#{window_index}"],
+    )?;
+    if current_index.trim().parse::<u64>()? != index {
+        run(
+            socket,
+            &["move-window", "-s", wid, "-t", &format!("{exact}:{index}")],
+        )?;
+    }
+    for p in &panes[1..] {
+        create_pane(
+            socket,
+            &["split-window", "-d", "-t", wid, "-c", &pane_cwd(&home, p)],
+            p,
+        )?;
+        run(socket, &["select-layout", "-t", wid, "tiled"])?;
+    }
+    let _ = run(socket, &["select-layout", "-t", wid, text(w, "layout")]);
+    let ids = run(socket, &["list-panes", "-t", wid, "-F", "#{pane_id}"])?;
+    for (p, id) in panes.iter().zip(ids.lines()) {
+        if p["active"] == true {
+            run(socket, &["select-pane", "-t", id])?;
+        }
+    }
+    Ok(if w["active"] == true {
+        Some(wid.into())
+    } else {
+        None
+    })
+}
+
 /// Restore a missing session with saved pane replay helpers, preserving active sessions.
 /// Parameters: session - saved structure and optional durable pane descriptors.
 /// Returns: successful creation or reuse of the saved session.
@@ -291,13 +405,8 @@ pub fn restore(session: &Value) -> Result<()> {
     let socket = text(session, "socket");
     let name = text(session, "name");
     let exact = format!("={name}");
-    if run(socket, &["has-session", "-t", &exact]).is_ok() {
-        if session["replace_empty"] == true && fresh_empty(session)? {
-            run(socket, &["kill-session", "-t", &exact])?;
-        } else {
-            eprintln!("Ok(())");
-            return Ok(());
-        }
+    if !session_needs_restore(socket, &exact, session)? {
+        return Ok(());
     }
     if let Some(parent) = Path::new(socket).parent() {
         fs::create_dir_all(parent)?;
@@ -310,81 +419,8 @@ pub fn restore(session: &Value) -> Result<()> {
         .enumerate()
     {
         let panes = w["panes"].as_array().ok_or("Invalid tmux panes")?;
-        if panes.is_empty() {
-            continue;
-        }
-        let home = home();
-        let dir = |p: &Value| {
-            let d = text(p, "cwd");
-            if Path::new(d).is_dir() {
-                d.to_string()
-            } else {
-                home.to_string_lossy().into_owned()
-            }
-        };
-        let cwd = dir(&panes[0]);
-        let wid = if i == 0 {
-            create_pane(
-                socket,
-                &[
-                    "new-session",
-                    "-d",
-                    "-P",
-                    "-F",
-                    "#{window_id}",
-                    "-s",
-                    name,
-                    "-n",
-                    text(w, "name"),
-                    "-c",
-                    &cwd,
-                ],
-                &panes[0],
-            )?
-        } else {
-            create_pane(
-                socket,
-                &[
-                    "new-window",
-                    "-d",
-                    "-P",
-                    "-F",
-                    "#{window_id}",
-                    "-t",
-                    &format!("{exact}:"),
-                    "-n",
-                    text(w, "name"),
-                    "-c",
-                    &cwd,
-                ],
-                &panes[0],
-            )?
-        };
-        let wid = wid.trim();
-        let index = w["index"].as_u64().ok_or("Invalid tmux window index")?;
-        let current_index = run(
-            socket,
-            &["display-message", "-p", "-t", wid, "#{window_index}"],
-        )?;
-        if current_index.trim().parse::<u64>()? != index {
-            run(
-                socket,
-                &["move-window", "-s", wid, "-t", &format!("{exact}:{index}")],
-            )?;
-        }
-        for p in &panes[1..] {
-            create_pane(socket, &["split-window", "-d", "-t", wid, "-c", &dir(p)], p)?;
-            run(socket, &["select-layout", "-t", wid, "tiled"])?;
-        }
-        let _ = run(socket, &["select-layout", "-t", wid, text(w, "layout")]);
-        let ids = run(socket, &["list-panes", "-t", wid, "-F", "#{pane_id}"])?;
-        for (p, id) in panes.iter().zip(ids.lines()) {
-            if p["active"] == true {
-                run(socket, &["select-pane", "-t", id])?;
-            }
-        }
-        if w["active"] == true {
-            active = wid.into();
+        if let Some(wid) = restore_window(socket, &exact, name, i, w, panes)? {
+            active = wid;
         }
     }
     if !active.is_empty() {

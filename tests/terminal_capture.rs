@@ -4,18 +4,10 @@ mod fixture;
 use fixture::{call, window, Fixture};
 use linux_task_workspaces::Store;
 use serde_json::{json, Value};
-
-/// Check capture/save excludes ACC and plain terminals while retaining task tmux and GUI apps.
-/// Parameters: none.
+/// Seed the fake desktop with terminals, ACC classes, browsers and folder state.
+/// Parameters: fixture - owned isolated server fixture.
 /// Returns: None.
-#[test]
-fn capture_exclusions() {
-    eprintln!("parameters=none");
-    let fixture = Fixture::new();
-    fixture.standalone();
-    let store = Store {
-        root: fixture.root.path().join("profiles"),
-    };
+fn seed_windows(fixture: &Fixture) {
     let task_pid = fixture.clients.borrow()[0].id();
     let mut windows = vec![
         window("task", "kitty", task_pid),
@@ -61,9 +53,15 @@ fn capture_exclusions() {
         {"active_title":"elsewhere","titles":["elsewhere"],"rect":[0,0,960,1080],
          "urls":["https://files.example.test/"],"program":"google-chrome","profile":"Default","user_data_dir":"/tmp/browser-fixture"}
     ]);
-    call(&["create", "backup"], &store, &fixture).unwrap();
+}
+
+/// Create the task and assert the initial capture keeps only task tmux and GUI apps.
+/// Parameters: fixture - owned isolated server fixture; store - temporary profile storage.
+/// Returns: None.
+fn assert_initial_capture(fixture: &Fixture, store: &Store) {
+    call(&["create", "backup"], store, fixture).unwrap();
     let profile: Value =
-        serde_json::from_str(&call(&["backup", "show"], &store, &fixture).unwrap()).unwrap();
+        serde_json::from_str(&call(&["backup", "show"], store, fixture).unwrap()).unwrap();
     let ids: Vec<_> = profile["windows"]
         .as_array()
         .unwrap()
@@ -78,14 +76,20 @@ fn capture_exclusions() {
         json!(["file:///tmp/My%20Backups"])
     );
     assert_eq!(profile["windows"][0]["rect"], json!([0, 0, 960, 1080]));
+}
+
+/// Save the moved slot and assert the refreshed capture, returning the stable show output.
+/// Parameters: fixture - owned isolated server fixture; store - temporary profile storage.
+/// Returns: the backup show output after the successful save.
+fn assert_save(fixture: &Fixture, store: &Store) -> String {
     for w in fixture.state.borrow_mut()["windows"]
         .as_array_mut()
         .unwrap()
     {
         w["workspace"] = json!(8);
     }
-    call(&["backup", "save"], &store, &fixture).unwrap();
-    let expected = call(&["backup", "show"], &store, &fixture).unwrap();
+    call(&["backup", "save"], store, fixture).unwrap();
+    let expected = call(&["backup", "show"], store, fixture).unwrap();
     let profile: Value = serde_json::from_str(&expected).unwrap();
     assert_eq!(profile["windows"].as_array().unwrap().len(), 5); // former elsewhere now belongs to this slot
     assert_eq!(
@@ -98,22 +102,40 @@ fn capture_exclusions() {
         .iter()
         .all(|w| !w["id"].as_str().unwrap().starts_with("acc-")
             && !w["id"].as_str().unwrap().starts_with("plain-")));
+    expected
+}
+
+/// Assert rejected save shapes and an invalid snapshot preserve the saved profile.
+/// Parameters: fixture - owned isolated server fixture; store - temporary profile storage; expected - backup show output.
+/// Returns: None.
+fn assert_save_rejections(fixture: &Fixture, store: &Store, expected: &str) {
     for args in [
         vec!["backup", "save", "extra"],
         vec!["configure", "backup", "--workspace", "bad"],
         vec!["unknown"],
     ] {
-        assert!(call(&args, &store, &fixture).is_err());
-        assert_eq!(
-            call(&["backup", "show"], &store, &fixture).unwrap(),
-            expected
-        );
+        assert!(call(&args, store, fixture).is_err());
+        assert_eq!(call(&["backup", "show"], store, fixture).unwrap(), expected);
     }
     fixture.state.borrow_mut()["windows"] = json!(null);
-    assert!(call(&["backup", "save"], &store, &fixture).is_err());
-    assert_eq!(
-        call(&["backup", "show"], &store, &fixture).unwrap(),
-        expected
-    );
+    assert!(call(&["backup", "save"], store, fixture).is_err());
+    assert_eq!(call(&["backup", "show"], store, fixture).unwrap(), expected);
+}
+
+/// Check capture/save excludes ACC and plain terminals while retaining task tmux and GUI apps.
+/// Parameters: none.
+/// Returns: None.
+#[test]
+fn capture_exclusions() {
+    eprintln!("parameters=none");
+    let fixture = Fixture::new();
+    fixture.standalone();
+    let store = Store {
+        root: fixture.root.path().join("profiles"),
+    };
+    seed_windows(&fixture);
+    assert_initial_capture(&fixture, &store);
+    let expected = assert_save(&fixture, &store);
+    assert_save_rejections(&fixture, &store, &expected);
     eprintln!("None");
 }
