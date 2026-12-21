@@ -181,18 +181,18 @@ fn installed_entrypoint() {
     let temp = tempfile::tempdir().unwrap();
     let p = Command::new("bash")
         .arg("install.sh")
-        .env("TWS_INSTALL_HOME", temp.path())
-        .env("TWS_INSTALL_OFFLINE", "1")
+        .env("TW_INSTALL_HOME", temp.path())
+        .env("TW_INSTALL_OFFLINE", "1")
         .env_remove("ISC_FUNCTIONS_DIR")
         .env_remove("ISC_COMPONENT_LIB_DIR")
         .args(["--select", "task_workspaces"])
-        .env("TWS_BINARY", env!("CARGO_BIN_EXE_tws"))
+        .env("TW_BINARY", env!("CARGO_BIN_EXE_tws"))
         .output()
         .unwrap();
     assert!(p.status.success(), "{}", String::from_utf8_lossy(&p.stderr));
     let p = Command::new(temp.path().join(".local/bin/tws"))
         .arg("list")
-        .env("TWS_CONFIG_HOME", temp.path().join("profiles"))
+        .env("TW_CONFIG_HOME", temp.path().join("profiles"))
         .output()
         .unwrap();
     assert!(p.status.success(), "{}", String::from_utf8_lossy(&p.stderr));

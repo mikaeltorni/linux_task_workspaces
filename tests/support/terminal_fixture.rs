@@ -46,14 +46,14 @@ impl Fixture {
             previous_data_home,
             previous_home: std::env::var_os("HOME"),
             previous_path: std::env::var_os("PATH"),
-            previous_monitor: std::env::var_os("AGENT_COMMAND_CENTER_TMUX_SESSION"),
-            previous_recorder: std::env::var_os("TWS_RECORDER_BINARY"),
+            previous_monitor: std::env::var_os("ACC_TMUX_SESSION"),
+            previous_recorder: std::env::var_os("TW_RECORDER_BINARY"),
             _guard: guard,
             state: RefCell::new(json!({"active":2,"count":8,"windows":[],
                 "monitors":[{"connector":"DP-1","width":1920,"height":1080,"x":0,"y":0}]})),
             actions: RefCell::new(vec![]),
         };
-        std::env::set_var("TWS_RECORDER_BINARY", env!("CARGO_BIN_EXE_tws"));
+        std::env::set_var("TW_RECORDER_BINARY", env!("CARGO_BIN_EXE_tws"));
         for name in ["backups", "acc-ca-test", "agent_command_center"] {
             fixture.tmux(&["new-session", "-d", "-s", name]);
             let client = Command::new("script")
@@ -109,7 +109,7 @@ impl Fixture {
         std::env::set_var("HOME", &home);
         std::env::set_var("PATH", "/usr/bin:/bin");
         std::env::remove_var("TMUX");
-        std::env::remove_var("AGENT_COMMAND_CENTER_TMUX_SESSION");
+        std::env::remove_var("ACC_TMUX_SESSION");
         assert!(!home.join(".config/codex-agent-tracker").exists());
         assert!(!home.join(".local/bin/acc").exists());
         eprintln!("None");
@@ -214,8 +214,8 @@ impl Drop for Fixture {
         for (key, previous) in [
             ("HOME", &self.previous_home),
             ("PATH", &self.previous_path),
-            ("AGENT_COMMAND_CENTER_TMUX_SESSION", &self.previous_monitor),
-            ("TWS_RECORDER_BINARY", &self.previous_recorder),
+            ("ACC_TMUX_SESSION", &self.previous_monitor),
+            ("TW_RECORDER_BINARY", &self.previous_recorder),
         ] {
             if let Some(value) = previous {
                 std::env::set_var(key, value);

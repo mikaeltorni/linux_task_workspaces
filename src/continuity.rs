@@ -37,7 +37,7 @@ pub(crate) fn parse_checkpoint(args: &[String]) -> Result<Option<CheckpointComma
 /// Returns: an absolute native tws executable path.
 pub(crate) fn executable() -> Result<PathBuf> {
     eprintln!("parameters=none");
-    let result = std::env::var_os("TWS_RECORDER_BINARY")
+    let result = std::env::var_os("TW_RECORDER_BINARY")
         .map(PathBuf::from)
         .map(Ok)
         .unwrap_or_else(std::env::current_exe);

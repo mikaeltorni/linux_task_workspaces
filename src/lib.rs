@@ -106,7 +106,7 @@ impl Store {
         Ok(OperationLock(f))
     }
     pub fn environment() -> Self {
-        let root = std::env::var_os("TWS_CONFIG_HOME")
+        let root = std::env::var_os("TW_CONFIG_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| {
                 let config = std::env::var_os("XDG_CONFIG_HOME")
@@ -383,7 +383,7 @@ fn launch_and_find_window(
 ) -> Result<Option<Value>> {
     let before: Vec<String> = current.iter().map(|w| text(w, "id").to_owned()).collect();
     bridge.launch(&command_argv(saved)?)?;
-    let timeout = std::env::var("TWS_WINDOW_TIMEOUT")
+    let timeout = std::env::var("TW_WINDOW_TIMEOUT")
         .unwrap_or_else(|_| "15".into())
         .parse::<u64>()?;
     let start = Instant::now();
@@ -737,7 +737,7 @@ fn dispatch(args: &[String], store: &Store, bridge: &dyn Bridge) -> Result<Strin
     }
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match a.as_slice() {
-        [] | ["--help"] | ["-h"] => Ok("tws create ID | list | ID show | ID save | ID checkpoint | ID load | ID hide | ID close\ntws configure [ID] [--open Super+B | --close Ctrl+Super+B | --mode always|on-demand | --close-action hide|close | --workspace NUMBER]\ntws configure --launcher Control+Alt+Super+W\ntws edit ID | ID edit [--json | --file PATH]\ntws conflicts HOTKEY\ntws configure ID --launch INDEX JSON_ARGV\nTWS_EDIT_ID=ID tws | TWS_LOAD_ID=ID tws\nRemember named GNOME task workspaces and tmux sessions.\n".into()),
+        [] | ["--help"] | ["-h"] => Ok("tws create ID | list | ID show | ID save | ID checkpoint | ID load | ID hide | ID close\ntws configure [ID] [--open Super+B | --close Ctrl+Super+B | --mode always|on-demand | --close-action hide|close | --workspace NUMBER]\ntws configure --launcher Control+Alt+Super+W\ntws edit ID | ID edit [--json | --file PATH]\ntws conflicts HOTKEY\ntws configure ID --launch INDEX JSON_ARGV\nTW_EDIT_ID=ID tws | TW_LOAD_ID=ID tws\nRemember named GNOME task workspaces and tmux sessions.\n".into()),
         ["configure", "--launcher", chord] => configure_launcher(store, bridge, chord),
         ["configure"] => {
             let id = bridge.prompt("Workspace ID", "")?;

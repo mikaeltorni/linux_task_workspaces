@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory(prefix='tws installer ') as directory:
     for name in ('gsettings', 'gnome-extensions', 'systemctl', 'dpkg-query', 'curl', 'wget', 'sudo', 'cargo'):
         tool = tools / name
         tool.write_text('''#!/bin/bash
-printf '%s %s\\n' "${0##*/}" "$*" >> "$TWS_TEST_CALLS"
+printf '%s %s\\n' "${0##*/}" "$*" >> "$TW_TEST_CALLS"
 case "${0##*/}" in
  dpkg-query) printf 'install ok installed\\n' ;;
  gsettings) printf "['task-workspaces@local']\\n" ;;
@@ -76,8 +76,8 @@ esac
 ''')
         tool.chmod(0o755)
     env = dict(PATH=str(tools)+':/usr/bin:/bin', HOME=str(home), USER=os.environ.get('USER', 'mk'),
-               TWS_INSTALL_HOME=str(home), TWS_BINARY=str(binary), TWS_INSTALL_OFFLINE='1',
-               TWS_TEST_CALLS=str(calls), XDG_CONFIG_HOME=str(home/'config'),
+               TW_INSTALL_HOME=str(home), TW_BINARY=str(binary), TW_INSTALL_OFFLINE='1',
+               TW_TEST_CALLS=str(calls), XDG_CONFIG_HOME=str(home/'config'),
                XDG_STATE_HOME=str(home/'state'), XDG_CACHE_HOME=str(home/'cache'), TERM='xterm')
     result = subprocess.run(['bash', str(ROOT/'install.sh'), '--list-components'], env=env, text=True, capture_output=True)
     assert result.returncode == 0, (result.stdout, result.stderr)
@@ -93,12 +93,12 @@ esac
         assert result.returncode == 2, (arguments, result.stdout, result.stderr)
         assert not calls.exists(), (arguments, calls.read_text() if calls.exists() else '')
     # A missing prebuilt binary must reject before packages or copied files.
-    result = subprocess.run(['bash', str(ROOT/'install.sh'), '--default'], env=dict(env, TWS_BINARY=str(temporary/'missing')), text=True, capture_output=True)
+    result = subprocess.run(['bash', str(ROOT/'install.sh'), '--default'], env=dict(env, TW_BINARY=str(temporary/'missing')), text=True, capture_output=True)
     assert result.returncode != 0, (result.stdout, result.stderr)
     assert not (home/'.local/bin/tws').exists()
     assert not calls.exists(), calls.read_text() if calls.exists() else ''
     # A build command failure must remain a failed component operation.
-    result = subprocess.run(['bash', str(ROOT/'install.sh'), '--default'], env=dict(env, TWS_BINARY=''), text=True, capture_output=True)
+    result = subprocess.run(['bash', str(ROOT/'install.sh'), '--default'], env=dict(env, TW_BINARY=''), text=True, capture_output=True)
     assert result.returncode != 0, (result.stdout, result.stderr)
     assert not (home/'.local/bin/tws').exists()
     calls.unlink()
@@ -119,7 +119,7 @@ esac
             document = json.loads(result.stdout)
             assert document['components']['task_workspaces']['on'] == 1, document
         assert calls.read_bytes() == before, arguments
-    result = subprocess.run(['bash', str(ROOT/'install.sh'), '--select', 'task_workspaces'], env=dict(env, TWS_COMMAND='workspace-fixture'), text=True, capture_output=True)
+    result = subprocess.run(['bash', str(ROOT/'install.sh'), '--select', 'task_workspaces'], env=dict(env, TW_COMMAND='workspace-fixture'), text=True, capture_output=True)
     assert result.returncode == 0, (result.stdout, result.stderr)
     assert (home/'.local/bin/workspace-fixture').is_file()
     for unused in range(2):
@@ -133,7 +133,7 @@ esac
     assert result.returncode == 0 and result.stdout == 'task_workspaces\tabsent\n', (result.stdout, result.stderr)
     result = subprocess.run(['bash', str(ROOT/'install.sh'), '--select', ''], env=env, text=True, capture_output=True)
     assert result.returncode == 0 and not (home/'.local/bin/tws').exists(), (result.stdout, result.stderr)
-    online = dict(env, TWS_INSTALL_OFFLINE='0', TWS_CONFIG_HOTKEY='none')
+    online = dict(env, TW_INSTALL_OFFLINE='0', TW_CONFIG_HOTKEY='none')
     result = subprocess.run(['bash', str(ROOT/'install.sh'), '--default'], env=online, text=True, capture_output=True)
     assert result.returncode == 0, (result.stdout, result.stderr)
     for unused in range(2):
