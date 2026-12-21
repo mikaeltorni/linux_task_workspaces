@@ -243,7 +243,7 @@ fn native(args: &[&str], root: &Path, input: &[u8]) -> Output {
     eprintln!("args={args:?}, root={root:?}, input={input:?}");
     let mut child = Command::new(env!("CARGO_BIN_EXE_tws"))
         .args(args)
-        .env("TWS_CONFIG_HOME", root)
+        .env("TW_CONFIG_HOME", root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -384,9 +384,9 @@ fn installer_checkpoint_contract() {
     let output = Command::new("bash")
         .arg("install.sh")
         .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .env("TWS_INSTALL_HOME", &home)
-        .env("TWS_INSTALL_OFFLINE", "1")
-        .env("TWS_BINARY", env!("CARGO_BIN_EXE_tws"))
+        .env("TW_INSTALL_HOME", &home)
+        .env("TW_INSTALL_OFFLINE", "1")
+        .env("TW_BINARY", env!("CARGO_BIN_EXE_tws"))
         .env(
             "ISC_FUNCTIONS_DIR",
             Path::new(env!("CARGO_MANIFEST_DIR")).join(".installer-support"),

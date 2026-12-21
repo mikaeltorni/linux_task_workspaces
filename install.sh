@@ -2,7 +2,7 @@
 set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 TARGET_USER=${SUDO_USER:-${TARGET_USER:-$(id -un)}}
-TARGET_HOME=${TWS_INSTALL_HOME:-$(getent passwd "$TARGET_USER" | cut -d: -f6)}
+TARGET_HOME=${TW_INSTALL_HOME:-$(getent passwd "$TARGET_USER" | cut -d: -f6)}
 RUNTIME_DIR=/run/user/$(id -u "$TARGET_USER")
 USER_BUS=unix:path=$RUNTIME_DIR/bus
 DISPLAY_VAL=${DISPLAY:-:0}
@@ -60,13 +60,13 @@ tws_bootstrap_rustup() {
 
 # Ensure the required system packages are installed, collecting the sudo
 # commands a non-root run still needs.
-# Parameters: none (appends to SUDO_REQUIRED_STEPS, reads TWS_INSTALL_OFFLINE).
+# Parameters: none (appends to SUDO_REQUIRED_STEPS, reads TW_INSTALL_OFFLINE).
 # Returns: zero when every package is present or handled, nonzero on apt failure.
 tws_ensure_packages() {
   local package
   for package in tmux libglib2.0-bin libgtk-3-bin kitty build-essential curl ca-certificates; do
       if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed'; then
-          if is_root && [[ ${TWS_INSTALL_OFFLINE:-0} != 1 ]]; then
+          if is_root && [[ ${TW_INSTALL_OFFLINE:-0} != 1 ]]; then
               apt_install "$package" || return $?
           else
               SUDO_REQUIRED_STEPS+=("sudo apt-get install -y $package")
@@ -78,14 +78,14 @@ tws_ensure_packages() {
 
 # Build the release binary with the target user's toolchain, bootstrapping the
 # pinned Rust toolchain first when no cargo is available.
-# Parameters: none (reads TWS_INSTALL_OFFLINE, TARGET_HOME, SCRIPT_DIR).
+# Parameters: none (reads TW_INSTALL_OFFLINE, TARGET_HOME, SCRIPT_DIR).
 # Returns: zero after a successful release build, nonzero on bootstrap/build failure.
 tws_build_binary() {
   local build_path
   build_path="$TARGET_HOME/.cargo/bin:$PATH"
   if ! run_as_target env PATH="$build_path" sh -c 'command -v cargo >/dev/null'; then
-      if [[ ${TWS_INSTALL_OFFLINE:-0} == 1 ]]; then
-          printf 'Offline build requires Rust 1.85+, or TWS_BINARY=/path/to/prebuilt/tws.\n' >&2
+      if [[ ${TW_INSTALL_OFFLINE:-0} == 1 ]]; then
+          printf 'Offline build requires Rust 1.85+, or TW_BINARY=/path/to/prebuilt/tws.\n' >&2
           printf '1\n' >&2
           return 1
       fi
@@ -154,9 +154,9 @@ tws_activate_gnome() {
   run_as_target gsettings get org.gnome.shell enabled-extensions || return $?
   launcher_schema='org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/tws-configuration-launcher/'
   current_launcher=$(run_as_target gsettings get "$launcher_schema" binding)
-  if [[ ${TWS_CONFIG_HOTKEY:-} != none ]] &&
-     { [[ -n ${TWS_CONFIG_HOTKEY:-} ]] || [[ "$current_launcher" == "''" ]]; }; then
-      launcher_hotkey=${TWS_CONFIG_HOTKEY:-Control+Alt+Super+W}
+  if [[ ${TW_CONFIG_HOTKEY:-} != none ]] &&
+     { [[ -n ${TW_CONFIG_HOTKEY:-} ]] || [[ "$current_launcher" == "''" ]]; }; then
+      launcher_hotkey=${TW_CONFIG_HOTKEY:-Control+Alt+Super+W}
       if ! run_as_target "$TARGET_HOME/.local/bin/$1" configure --launcher "$launcher_hotkey"; then
           printf 'Configuration shortcut unavailable; choose one with: tws configure --launcher HOTKEY\n'
       fi
@@ -188,16 +188,16 @@ tws_record_install() {
 install_task_workspaces() {
   printf 'parameters=none\n' >&2
   tws_validate_target || { printf '2\n' >&2; return 2; }
-  tws_validate_command "${TWS_COMMAND:-tws}" || { printf '2\n' >&2; return 2; }
+  tws_validate_command "${TW_COMMAND:-tws}" || { printf '2\n' >&2; return 2; }
   local binary command_name
-  binary=${TWS_BINARY:-$SCRIPT_DIR/target/release/tws}
-  if [[ -n ${TWS_BINARY:-} ]]; then
+  binary=${TW_BINARY:-$SCRIPT_DIR/target/release/tws}
+  if [[ -n ${TW_BINARY:-} ]]; then
     tws_validate_binary "$binary" || { printf '2\n' >&2; return 2; }
   fi
   SUDO_REQUIRED_STEPS=()
   tws_ensure_packages || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
-  command_name=${TWS_COMMAND:-tws}
-  if [[ -z ${TWS_BINARY:-} ]]; then
+  command_name=${TW_COMMAND:-tws}
+  if [[ -z ${TW_BINARY:-} ]]; then
       tws_build_binary || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
   fi
   tws_validate_binary "$binary" || { printf '2\n' >&2; return 2; }
@@ -205,7 +205,7 @@ install_task_workspaces() {
   unit=$(mktemp) || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
   trap 'rm -f "$unit"' EXIT
   tws_write_service_unit "$unit" || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
-  if [[ ${TWS_INSTALL_OFFLINE:-0} != 1 ]]; then
+  if [[ ${TW_INSTALL_OFFLINE:-0} != 1 ]]; then
       tws_activate_gnome "$command_name" || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
   fi
   tws_record_install "$command_name" "$unit" || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
@@ -230,7 +230,7 @@ tws_validate_target() {
 tws_validate_command() {
   printf 'command_name=%s\n' "$1" >&2
   if [[ ! "$1" =~ ^[a-zA-Z][a-zA-Z0-9_-]*$ ]]; then
-    printf 'Invalid TWS_COMMAND\n2\n' >&2
+    printf 'Invalid TW_COMMAND\n2\n' >&2
     return 2
   fi
   printf '0\n' >&2
@@ -262,19 +262,19 @@ detect_task_workspaces() {
 }
 
 # Parse the installer-owned alias receipt without interpreting shell content.
-# Parameters: none. Returns: zero and TWS_INSTALLED_COMMAND, or two for malformed metadata.
+# Parameters: none. Returns: zero and TW_INSTALLED_COMMAND, or two for malformed metadata.
 tws_parse_installed_command() {
   printf 'parameters=none\n' >&2
-  TWS_INSTALLED_COMMAND=tws
+  TW_INSTALLED_COMMAND=tws
   local receipt="$TARGET_HOME/.local/state/task-workspaces/installer-command"
   if [[ -f "$receipt" ]]; then
-    IFS= read -r TWS_INSTALLED_COMMAND < "$receipt" || true
-    if [[ ! "$TWS_INSTALLED_COMMAND" =~ ^[a-zA-Z][a-zA-Z0-9_-]*$ ]]; then
+    IFS= read -r TW_INSTALLED_COMMAND < "$receipt" || true
+    if [[ ! "$TW_INSTALLED_COMMAND" =~ ^[a-zA-Z][a-zA-Z0-9_-]*$ ]]; then
       printf 'Invalid installer command receipt\n2\n' >&2
       return 2
     fi
   fi
-  printf 'command_name=%s status=0\n' "$TWS_INSTALLED_COMMAND" >&2
+  printf 'command_name=%s status=0\n' "$TW_INSTALLED_COMMAND" >&2
   return 0
 }
 
@@ -285,7 +285,7 @@ uninstall_task_workspaces() {
   tws_validate_target || { printf '2\n' >&2; return 2; }
   tws_parse_installed_command || { printf '2\n' >&2; return 2; }
   local extension="$TARGET_HOME/.local/share/gnome-shell/extensions/task-workspaces@local"
-  if [[ ${TWS_INSTALL_OFFLINE:-0} != 1 ]]; then
+  if [[ ${TW_INSTALL_OFFLINE:-0} != 1 ]]; then
     if [[ -f "$TARGET_HOME/.config/systemd/user/task-workspaces.service" ]]; then
       run_as_target systemctl --user disable --now task-workspaces.service || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
     fi
@@ -296,12 +296,12 @@ uninstall_task_workspaces() {
   fi
   run_as_target rm -f -- "$TARGET_HOME/.local/bin/tws" "$TARGET_HOME/.config/systemd/user/task-workspaces.service" \
     "$extension/extension.js" "$extension/geometry.js" "$extension/metadata.json" || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
-  if [[ "$TWS_INSTALLED_COMMAND" != tws ]]; then
-    run_as_target rm -f -- "$TARGET_HOME/.local/bin/$TWS_INSTALLED_COMMAND" || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
+  if [[ "$TW_INSTALLED_COMMAND" != tws ]]; then
+    run_as_target rm -f -- "$TARGET_HOME/.local/bin/$TW_INSTALLED_COMMAND" || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
   fi
   run_as_target rmdir -- "$extension" 2>/dev/null || true
   run_as_target rm -f -- "$TARGET_HOME/.local/state/task-workspaces/installer-command" || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
-  if [[ ${TWS_INSTALL_OFFLINE:-0} != 1 ]]; then
+  if [[ ${TW_INSTALL_OFFLINE:-0} != 1 ]]; then
     run_as_target systemctl --user daemon-reload || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
   fi
   printf '0\n' >&2

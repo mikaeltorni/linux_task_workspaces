@@ -154,9 +154,9 @@ fn load_contract() {
     );
     drop(lock);
     let p = Command::new(env!("CARGO_BIN_EXE_tws"))
-        .env("TWS_CONFIG_HOME", &store.root)
-        .env("TWS_LOAD_ID", "missing")
-        .env_remove("TWS_EDIT_ID")
+        .env("TW_CONFIG_HOME", &store.root)
+        .env("TW_LOAD_ID", "missing")
+        .env_remove("TW_EDIT_ID")
         .output()
         .unwrap();
     assert!(!p.status.success());

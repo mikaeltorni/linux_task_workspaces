@@ -5,9 +5,9 @@ fn main() {
     eprintln!("parameters=none");
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
-        if let Ok(id) = std::env::var("TWS_EDIT_ID") {
+        if let Ok(id) = std::env::var("TW_EDIT_ID") {
             args = vec!["edit".into(), id];
-        } else if let Ok(id) = std::env::var("TWS_LOAD_ID") {
+        } else if let Ok(id) = std::env::var("TW_LOAD_ID") {
             args = vec![id, "load".into()];
         }
     }

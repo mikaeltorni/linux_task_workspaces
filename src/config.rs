@@ -280,7 +280,7 @@ pub fn edit_json(store: &Store, bridge: &dyn Bridge, id: &str) -> Result<String>
         .open(&draft)?;
     writeln!(f, "{}", serde_json::to_string_pretty(&p)?)?;
     let result = (|| -> Result<String> {
-        let editor = std::env::var("TWS_EDITOR")
+        let editor = std::env::var("TW_EDITOR")
             .or_else(|_| std::env::var("EDITOR"))
             .unwrap_or_else(|_| "nano".into());
         let mut parts = editor.split_whitespace();

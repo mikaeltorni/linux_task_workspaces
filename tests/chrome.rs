@@ -79,7 +79,7 @@ fn rejects_bad_formats() {
 #[test]
 #[ignore = "Opt-in read-only check of a supplied browser session; prints count only"]
 fn supplied_session() {
-    let path = std::env::var("TWS_TEST_CHROME_FILE").unwrap();
+    let path = std::env::var("TW_TEST_CHROME_FILE").unwrap();
     let count =
         linux_task_workspaces::chrome::validate_session_file(std::path::Path::new(&path)).unwrap();
     assert!(count > 0);

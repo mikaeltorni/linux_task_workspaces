@@ -6,11 +6,11 @@
 # reinstall, and preserves settings if the default chord belongs to GNOME.
 # Private D-Bus and temporary HOME prevent changes to the real desktop.
 set -euo pipefail
-if [[ ${TWS_TEST_BUS:-0} != 1 ]]; then
+if [[ ${TW_TEST_BUS:-0} != 1 ]]; then
     test_home=$(mktemp -d)
     trap 'rm -rf "$test_home"' EXIT
     HOME="$test_home" XDG_CONFIG_HOME="$test_home/config" XDG_DATA_HOME="$test_home/data" \
-        XDG_STATE_HOME="$test_home/state" TWS_TEST_BUS=1 dbus-run-session -- bash "$0" "$1"
+        XDG_STATE_HOME="$test_home/state" TW_TEST_BUS=1 dbus-run-session -- bash "$0" "$1"
     exit
 fi
 bin=$1
@@ -49,7 +49,7 @@ run_as_target() {
 # Parameters: none. Returns: one.
 is_root() { printf 'parameters=none\n1\n' >&2; return 1; }
 HELPERS
-export ISC_FUNCTIONS_DIR="$fixture/framework" TWS_INSTALL_HOME="$HOME" TWS_BINARY="$bin"
+export ISC_FUNCTIONS_DIR="$fixture/framework" TW_INSTALL_HOME="$HOME" TW_BINARY="$bin"
 export PATH="$fixture/bin:$PATH"
 root=$(cd "$(dirname "$0")/.." && pwd)
 bash "$root/install.sh"

@@ -231,7 +231,7 @@ pub fn conflicts(chord: &str, id: &str, role: &str) -> Result<Vec<String>> {
 }
 
 pub fn terminal(args: &[String]) -> Vec<String> {
-    let chosen = std::env::var("TWS_TERMINAL").unwrap_or_else(|_| "kitty".into());
+    let chosen = std::env::var("TW_TERMINAL").unwrap_or_else(|_| "kitty".into());
     let mut command = vec![chosen.clone()];
     if chosen.ends_with("gnome-terminal") {
         command.push("--".into());

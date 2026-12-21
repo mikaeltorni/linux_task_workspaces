@@ -50,9 +50,9 @@ reports exact sudo commands for missing packages; sudo targets the desktop user.
 The public entrypoint is the compiled binary `~/.local/bin/tws`. Building requires
 a Rust 1.85+ toolchain. A missing toolchain is bootstrapped with rustup into the
 desktop user's home; an existing older toolchain needs `rustup update stable`.
-Runtime needs tmux, GTK's `gtk-launch`, Kitty (or `TWS_TERMINAL`), and GNOME.
+Runtime needs tmux, GTK's `gtk-launch`, Kitty (or `TW_TERMINAL`), and GNOME.
 The installer declares those packages plus compiler prerequisites. For offline
-deployment, supply `TWS_BINARY=/path/to/prebuilt/tws TWS_INSTALL_OFFLINE=1`;
+deployment, supply `TW_BINARY=/path/to/prebuilt/tws TW_INSTALL_OFFLINE=1`;
 this copies assets without downloading or touching desktop settings/services.
 Offline installation also needs the shared helpers present as a sibling or
 through `ISC_FUNCTIONS_DIR=/path/to/linux_installation_scripts_functions`.
@@ -85,10 +85,10 @@ Later, use your configured open shortcut or `tws backups load`. After rearrangin
 windows or changing tabs/folders, run `tws backups save` from any workspace;
 it saves the task's assigned slot. **Ctrl+Alt+Super+W** opens the configuration
 wizard. To edit an existing task, use `tws edit backups` or
-`TWS_EDIT_ID=backups tws`. The command can also be renamed during installation.
+`TW_EDIT_ID=backups tws`. The command can also be renamed during installation.
 
 The repository is local. The master setup chain accepts an existing sibling
-checkout or `TWS_REPO_SOURCE=/path/to/linux_task_workspaces` (a transferred Git
+checkout or `TW_REPO_SOURCE=/path/to/linux_task_workspaces` (a transferred Git
 checkout or bare repository) for a clean installation; no published GitHub
 remote is assumed. Its atomic installer uses the shared helper repository and
 the setup menu automatically selects tmux when required.
@@ -110,22 +110,22 @@ tws backups hide
 tws backups close
 tws conflicts Super+B       # inspect existing GNOME/extension shortcuts
 tws edit backups            # CLI wizard; tws backups edit also works
-tws backups edit --json     # $TWS_EDITOR / $EDITOR / nano
+tws backups edit --json     # $TW_EDITOR / $EDITOR / nano
 tws backups edit --file /path/to/profile.json
-TWS_EDIT_ID=backups tws
+TW_EDIT_ID=backups tws
 tws configure backups --launch 0 '["nautilus","--new-window","/home/mk/My Backups"]'
 tws backups save          # replace snapshot from the task's permanent workspace
 tws backups checkpoint    # save current tmux state without rearranging GUI windows
 tws backups load          # open or reuse windows and restore monitor placement
-TWS_LOAD_ID=backups tws
+TW_LOAD_ID=backups tws
 ```
 
 `tws configure` prompts for a workspace ID. Its shortcut opens that CLI in Kitty
-(override the terminal program with `TWS_TERMINAL`). The open shortcut restores
+(override the terminal program with `TW_TERMINAL`). The open shortcut restores
 and focuses its saved workspace. `_activate ID` is the internal hotkey handler.
 Installation assigns **Ctrl+Alt+Super+W** to this configuration wizard if free,
-preserving an existing launcher on reinstall. Use `TWS_CONFIG_HOTKEY=CHORD` to
-choose another install-time key or `TWS_CONFIG_HOTKEY=none` to skip registration.
+preserving an existing launcher on reinstall. Use `TW_CONFIG_HOTKEY=CHORD` to
+choose another install-time key or `TW_CONFIG_HOTKEY=none` to skip registration.
 The wizard assigns task shortcuts only when you choose an automatic destination.
 Numbered destinations do not prompt for them; the global configuration launcher
 remains separate from task open/close shortcuts.
@@ -135,7 +135,7 @@ registered custom shortcuts, installed GNOME extension schemas, and other saved
 task bindings. A collision is rejected with its owner, preserving the colliding
 bindings. App-local shortcuts and hardcoded third-party input grabs are
 outside GNOME's settings registry. JSON edits use a private draft and validate
-before replacing the saved profile. `TWS_COMMAND=tasks bash install.sh` installs
+before replacing the saved profile. `TW_COMMAND=tasks bash install.sh` installs
 an additional `tasks` command; `tws` remains available for service compatibility.
 
 New task slots are appended after existing workspaces and named `Task: ID`.
@@ -208,7 +208,7 @@ journalctl --user -u task-workspaces.service -b --no-pager
 ```
 
 Snapshots live in `${XDG_CONFIG_HOME:-~/.config}/task-workspaces/ID.json` with
-private permissions; `TWS_CONFIG_HOME` overrides that directory. Window frames
+private permissions; `TW_CONFIG_HOME` overrides that directory. Window frames
 are saved relative to named monitor connectors and scaled if resolution changes.
 Disconnected monitors fall back to a visible monitor. Sticky windows are excluded.
 Tmux clients are linked to their terminal process; saved sessions record their
@@ -227,7 +227,7 @@ are saved, and the first session is attached when reopening that window.
 
 ### `tws` command reference
 
-Installed as `~/.local/bin/tws` (alias name via `TWS_COMMAND`, e.g. `tasks`):
+Installed as `~/.local/bin/tws` (alias name via `TW_COMMAND`, e.g. `tasks`):
 
 | Command | Effect |
 | --- | --- |
@@ -236,13 +236,13 @@ Installed as `~/.local/bin/tws` (alias name via `TWS_COMMAND`, e.g. `tasks`):
 | `tws ID show` / `save` / `checkpoint` / `load` / `hide` / `close` | Inspect, snapshot, checkpoint, restore, hide, or close one task. |
 | `tws configure [ID] [--workspace 1-36] [--open CHORD] [--close CHORD] [--mode always\|on-demand] [--close-action hide\|close] [--launch INDEX JSON_ARGV]` | Assign a numbered workspace slot (CLI is 1-based; the stored JSON `workspace` field is 0-based) and per-task open/close chords. |
 | `tws configure --launcher CHORD` | Set the configuration-wizard hotkey. |
-| `tws edit ID [--json\|--file PATH]` | Edit a task definition; `TWS_EDIT_ID=ID tws` and `TWS_LOAD_ID=ID tws` are short aliases. |
+| `tws edit ID [--json\|--file PATH]` | Edit a task definition; `TW_EDIT_ID=ID tws` and `TW_LOAD_ID=ID tws` are short aliases. |
 | `tws conflicts HOTKEY` | Check whether a chord collides with an existing binding. |
 | Internal entrypoints used by the extension/service: `_activate`, `_dismiss`, `_startup`, `_watch`, `_checkpoint-all`, `_record-pane FILE`, `_restore-pane DESCRIPTOR`. | — |
 
 ### Keyboard shortcuts and gsettings
 
-- Default configuration-launcher hotkey: **Ctrl+Alt+Super+W** (`TWS_CONFIG_HOTKEY`, `none` to skip), stored as a GNOME custom keybinding at
+- Default configuration-launcher hotkey: **Ctrl+Alt+Super+W** (`TW_CONFIG_HOTKEY`, `none` to skip), stored as a GNOME custom keybinding at
   `/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/tws-configuration-launcher/`
   (keys `name`, `command`, `binding`), with the list in
   `org.gnome.settings-daemon.plugins.media-keys custom-keybindings`.
@@ -269,21 +269,32 @@ Installed as `~/.local/bin/tws` (alias name via `TWS_COMMAND`, e.g. `tasks`):
 
 ### Environment variables
 
-| Variable | Default | Effect |
-| --- | --- | --- |
-| `TWS_BINARY` | repo `target/release/tws` | Prebuilt CLI for offline installs. |
-| `TWS_INSTALL_OFFLINE` | `0` | `1` skips downloads/builds (with `TWS_BINARY`). |
-| `TWS_INSTALL_HOME` | `~/.local` | Install home. |
-| `TWS_COMMAND` | `tws` | Installed command name. |
-| `TWS_CONFIG_HOME` | `~/.config/task-workspaces` | Config/state root. |
-| `TWS_CONFIG_HOTKEY` | `Control+Alt+Super+W` (`none` skips) | Configuration-launcher hotkey. |
-| `TWS_TERMINAL` | `kitty` | Terminal used to host task sessions. |
-| `TWS_EDITOR` | `$EDITOR` | Editor for `tws edit`. |
-| `TWS_WINDOW_TIMEOUT` | `15` s | How long `load` waits for a launched window to appear. |
-| `TWS_RECORDER_BINARY` | built recorder | Pane recorder binary for continuity. |
-| `TWS_INSTALLED_COMMAND` | `tws` | Self-reference for recursive calls. |
-| `TWS_REPO_SOURCE` | this repository | Source for extension/CLI assets. |
-| `AGENT_COMMAND_CENTER_TMUX_SESSION` | ACC session | tmux session shared with Agent Command Center. |
+Environment variables owned by this repository (all prefixed `TW_`). The
+installer and the `tws` CLI read them from their process environment; nothing
+is written into the user's shell rc files, `/etc/environment`, or the systemd
+user unit, so there is nothing to overwrite on the target system.
+
+| Variable | Default | Where read | Effect |
+| --- | --- | --- | --- |
+| `TW_BINARY` | repo `target/release/tws` | `install.sh` (`${TW_BINARY:-}`) | Prebuilt CLI for offline installs. |
+| `TW_INSTALL_OFFLINE` | `0` | `install.sh` (`${TW_INSTALL_OFFLINE:-}`) | `1` skips downloads/builds (with `TW_BINARY`). |
+| `TW_INSTALL_HOME` | target user's home | `install.sh` (`${TW_INSTALL_HOME:-}`) | Install home. |
+| `TW_COMMAND` | `tws` | `install.sh` (`${TW_COMMAND:-}`) | Installed command name. |
+| `TW_CONFIG_HOME` | `~/.config/task-workspaces` | `src/lib.rs` (`env::var_os("TW_CONFIG_HOME")`) | Config/state root. |
+| `TW_CONFIG_HOTKEY` | `Control+Alt+Super+W` (`none` skips) | `install.sh` (`${TW_CONFIG_HOTKEY:-}`) | Configuration-launcher hotkey. |
+| `TW_TERMINAL` | `kitty` | `src/hotkeys.rs` (`env::var("TW_TERMINAL")`) | Terminal used to host task sessions. |
+| `TW_EDITOR` | `$EDITOR` | `src/config.rs` (`env::var("TW_EDITOR")` fallback) | Editor for `tws edit`. |
+| `TW_WINDOW_TIMEOUT` | `15` s | `src/lib.rs` (`env::var("TW_WINDOW_TIMEOUT")`) | How long `load` waits for a launched window to appear. |
+| `TW_RECORDER_BINARY` | built recorder | `src/continuity.rs` (`env::var_os("TW_RECORDER_BINARY")`) | Pane recorder binary for continuity. |
+| `TW_INSTALLED_COMMAND` | `tws` | `install.sh` (receipt) | Self-reference for recursive calls. |
+| `TW_REPO_SOURCE` | this repository | `install.sh` / README quick start | Source for extension/CLI assets. |
+| `TW_LOAD_ID` / `TW_EDIT_ID` | unset | `src/main.rs` (`env::var`) | `TW_LOAD_ID=ID tws` / `TW_EDIT_ID=ID tws` short aliases. |
+| `ACC_TMUX_SESSION` | ACC session | `src/terminals.rs` (`env::var("ACC_TMUX_SESSION")`) | tmux session shared with Agent Command Center (stack var owned by `linux_agent_command_center`; formerly `AGENT_COMMAND_CENTER_TMUX_SESSION`). |
+
+Test-only fixtures are also `TW_`-prefixed: `TW_TEST_CALLS`, `TW_TEST_BINARY`,
+`TW_TEST_BUS`, `TW_TEST_PIN`, `TW_TEST_SIG_HASH`, `TW_TEST_SHA256_FAIL`,
+`TW_TEST_CURL_FAIL`, `TW_TEST_CHROME_FILE` (shell/pytest installer contracts) and
+`TW_BOOT_PROBE_ROOT` / `TW_BOOT_PROBE_EXPECTED` (`tests/startup_environment.rs`).
 
 ## Tmux continuity after reboot
 
@@ -320,7 +331,7 @@ service and its `_checkpoint-all` stop action. After installing an updated
 `systemctl --user is-active task-workspaces.service`. Existing tmux jobs remain
 running during this service restart.
 
-Private state lives under `TWS_CONFIG_HOME/.continuity/ID/` (or the default task
+Private state lives under `TW_CONFIG_HOME/.continuity/ID/` (or the default task
 config directory). `checkpoint.json` is atomic and synchronized; a validated
 `checkpoint.previous.json` supplies fallback if the current manifest is damaged.
 If both are unusable, restoration reports the error and preserves the evidence.
@@ -332,7 +343,7 @@ The service runs `_checkpoint-all` on stop without needing the GNOME bridge.
 `KillMode=process` keeps a service restart from terminating tmux and terminal
 children. The native internal forms `_record-pane FILE` and
 `_restore-pane DESCRIPTOR` implement output recording and cold pane restoration;
-they are created by `tws`, not required for normal setup. `TWS_RECORDER_BINARY`
+they are created by `tws`, not required for normal setup. `TW_RECORDER_BINARY`
 can override the executable used for those detached helpers; normally they use
 the current `tws` executable. After an offline installation, activate the unit:
 
@@ -376,7 +387,7 @@ windows without an attached local tmux client. Terminal detection uses common
 window/application classes, process executables, and installed desktop entries
 with the `TerminalEmulator` category. ACC Kitty classes (`kitty-acc-*`), ACC
 agent sessions (`acc-*`) and the `linux_agent_command_center` monitor are excluded even
-when attached to tmux. An exported `AGENT_COMMAND_CENTER_TMUX_SESSION` also
+when attached to tmux. An exported `ACC_TMUX_SESSION` also
 identifies a custom monitor name; it is optional. Load skips excluded terminal
 entries in older snapshots too. Ordinary Chrome/folder windows remain eligible.
 
@@ -501,10 +512,10 @@ Python 3 are needed for this library; project build/runtime requirements above
 still apply.
 
 The atomic `task_workspaces` component installs the CLI, GNOME bridge and
-user service. `TWS_BINARY=/path/to/tws` supplies a prebuilt binary;
-`TWS_INSTALL_OFFLINE=1` suppresses package/toolchain downloads and live desktop
-configuration. `TWS_COMMAND` selects the recorded command alias and
-`TWS_INSTALL_HOME` selects the target home. Removal retains saved profiles and
+user service. `TW_BINARY=/path/to/tws` supplies a prebuilt binary;
+`TW_INSTALL_OFFLINE=1` suppresses package/toolchain downloads and live desktop
+configuration. `TW_COMMAND` selects the recorded command alias and
+`TW_INSTALL_HOME` selects the target home. Removal retains saved profiles and
 tmux sessions while removing the owned CLI, extension and service.
 
 For example, inspect IDs first, then use the same ID with either interface:

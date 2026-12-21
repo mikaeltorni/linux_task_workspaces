@@ -125,7 +125,7 @@ pub fn is_terminal(window: &Value) -> bool {
 /// Returns: whether the terminal belongs to Agent Command Center.
 pub fn is_acc(window: &Value, sessions: &[Value]) -> bool {
     eprintln!("window={window}, sessions={sessions:?}");
-    let configured_monitor = std::env::var("AGENT_COMMAND_CENTER_TMUX_SESSION").ok();
+    let configured_monitor = std::env::var("ACC_TMUX_SESSION").ok();
     let result = [text(window, "class"), text(window, "app")]
         .iter()
         .any(|name| name.to_ascii_lowercase().starts_with("kitty-acc-"))

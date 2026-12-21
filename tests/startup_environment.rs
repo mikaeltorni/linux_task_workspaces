@@ -125,7 +125,7 @@ impl Bridge for ProbeDesktop {
 #[test]
 fn boot_probe_child() {
     eprintln!("parameters=none");
-    if let Ok(root) = std::env::var("TWS_BOOT_PROBE_ROOT") {
+    if let Ok(root) = std::env::var("TW_BOOT_PROBE_ROOT") {
         let root = PathBuf::from(root);
         let marker = root.join("application-environment");
         let store = Store {
@@ -157,7 +157,7 @@ fn boot_probe_child() {
         )
         .unwrap();
         let expected: Vec<String> =
-            serde_json::from_str(&std::env::var("TWS_BOOT_PROBE_EXPECTED").unwrap()).unwrap();
+            serde_json::from_str(&std::env::var("TW_BOOT_PROBE_EXPECTED").unwrap()).unwrap();
         for environment in expected {
             if marker.exists() {
                 std::fs::remove_file(&marker).unwrap();
@@ -215,9 +215,9 @@ fn run_boot_probe_case(
     child
         .args(["--exact", "boot_probe_child"])
         .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
-        .env("TWS_BOOT_PROBE_ROOT", root.path())
+        .env("TW_BOOT_PROBE_ROOT", root.path())
         .env(
-            "TWS_BOOT_PROBE_EXPECTED",
+            "TW_BOOT_PROBE_EXPECTED",
             serde_json::to_string(&expected).unwrap(),
         );
     for name in [
@@ -225,8 +225,8 @@ fn run_boot_probe_case(
         "WAYLAND_DISPLAY",
         "XAUTHORITY",
         "XDG_SESSION_TYPE",
-        "TWS_EDIT_ID",
-        "TWS_LOAD_ID",
+        "TW_EDIT_ID",
+        "TW_LOAD_ID",
         "TMUX",
         "UNRELATED",
     ] {
