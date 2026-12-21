@@ -45,7 +45,7 @@ fi
 if [[ "$name" == tmux ]]; then
  case "${1:-}" in has-session|list-sessions|list-windows|list-panes|show-environment) exit 1 ;; esac
 fi
-printf '%s %s\\n' "$name" "$*" >> "$EFFECTS"
+printf '%s %s\\n' "$name" "$*" >> "$TW_EFFECTS"
 exit 97
 '''
     for name in ('git','curl','wget','sudo','cargo','apt','apt-get','gsettings','dconf','systemctl','gnome-extensions','tmux','safe-system-action','xdotool','pkill','killall'):
@@ -53,10 +53,10 @@ exit 97
         command.write_text(guard)
         command.chmod(0o755)
     # The real guarded power helper must never execute during a verification run.
-    (checkout/'.installer-support/safe_system_action.sh').write_text('#!/bin/bash\nprintf "forbidden power helper\\n" >> "$EFFECTS"\nexit 97\n')
+    (checkout/'.installer-support/safe_system_action.sh').write_text('#!/bin/bash\nprintf "forbidden power helper\\n" >> "$TW_EFFECTS"\nexit 97\n')
     environment = dict(PATH=str(tools)+':/usr/bin:/bin',HOME=str(home),USER=os.environ.get('USER','mk'),
                        XDG_CONFIG_HOME=str(home/'config'),XDG_STATE_HOME=str(home/'state'),
-                       XDG_CACHE_HOME=str(home/'cache'),XDG_SESSION_TYPE='unknown',EFFECTS=str(effects),TERM='xterm')
+                       XDG_CACHE_HOME=str(home/'cache'),XDG_SESSION_TYPE='unknown',TW_EFFECTS=str(effects),TERM='xterm')
     combined = temporary/'combined-output'
     prefix = b'previous setup output\n'
     with combined.open('wb') as stream:
