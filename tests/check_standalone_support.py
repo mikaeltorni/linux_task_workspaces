@@ -41,14 +41,14 @@ else:
         marker = temporary / 'forbidden-call'
         for name in ('curl', 'wget', 'git', 'sudo', 'gsettings', 'dconf', 'systemctl', 'gnome-extensions', 'apt', 'apt-get'):
             file = tools / name
-            file.write_text('#!/bin/sh\nprintf "%s\\n" "$0 $*" >> "$FORBIDDEN_MARKER"\nexit 97\n')
+            file.write_text('#!/bin/sh\nprintf "%s\\n" "$0 $*" >> "$TW_FORBIDDEN_MARKER"\nexit 97\n')
             file.chmod(0o755)
         getent = tools / 'getent'
         getent.write_text('#!/bin/sh\nprintf "%s:x:%s:%s::%s:/bin/bash\\n" "$USER" "$(id -u)" "$(id -g)" "$HOME"\n')
         getent.chmod(0o755)
         home = temporary / 'home'
         home.mkdir()
-        env = dict(HOME=str(home), USER=os.environ.get('USER', 'mk'), LOGNAME=os.environ.get('USER', 'mk'), PATH=str(tools)+':/usr/bin:/bin', XDG_CONFIG_HOME=str(temporary/'config'), XDG_CACHE_HOME=str(temporary/'cache'), XDG_STATE_HOME=str(temporary/'state'), FORBIDDEN_MARKER=str(marker), TERM='xterm', LANG='C.UTF-8')
+        env = dict(HOME=str(home), USER=os.environ.get('USER', 'mk'), LOGNAME=os.environ.get('USER', 'mk'), PATH=str(tools)+':/usr/bin:/bin', XDG_CONFIG_HOME=str(temporary/'config'), XDG_CACHE_HOME=str(temporary/'cache'), XDG_STATE_HOME=str(temporary/'state'), TW_FORBIDDEN_MARKER=str(marker), TERM='xterm', LANG='C.UTF-8')
         for arguments in (['--help'], ['--list-components'], ['--help', 'unexpected'], ['--list-components', 'unexpected']):
             result = subprocess.run(['bash', str(checkout/'install.sh'), *arguments], cwd=checkout, env=env, capture_output=True, text=True, timeout=30)
             expected_status = 2 if 'unexpected' in arguments else 0
