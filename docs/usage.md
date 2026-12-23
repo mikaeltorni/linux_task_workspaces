@@ -1,0 +1,218 @@
+# Linux Task Workspaces: task layouts and shortcuts guide
+
+[Back to the README](../README.md)
+
+This guide covers assigning tasks to GNOME workspaces, editing them, choosing
+shortcuts and understanding what `tws` saves and restores.
+
+## Save your first GNOME task workspace
+
+On Wayland, log out and back in once after installing so GNOME loads the bridge
+extension. On a workspace containing the windows you want to save, arrange the
+windows, open your folder windows and attach your tmux sessions in Kitty. Then run:
+
+```sh
+tws configure backups --workspace 3  # persistent on a chosen existing/new slot
+tws backups load        # moves the remembered windows into workspace 3
+tws backups save        # capture its arranged windows, Chrome URLs and tmux state
+```
+
+Numbered assignment defaults to `always`, clears any previous task shortcuts,
+and needs no hotkey. `tws configure backups` and both edit aliases ask only for
+the numbered destination when it is assigned. You can still explicitly override
+its mode with `--mode on-demand` or request a shortcut with `--open` / `--close`.
+
+For a task without an explicitly assigned workspace, run `tws configure backups`
+and keep `-` at the workspace question. A new task reserves an automatic slot;
+an existing task keeps its current slot. The wizard requires a free open hotkey,
+then asks for mode, an optional close hotkey and the close action. Switching from
+an assigned destination to automatic defaults to `on-demand`; reopening an already
+automatic task's wizard preserves its current mode and shortcuts. Invalid or
+cancelled configuration leaves the saved task and registered bindings unchanged.
+
+Later, use your configured open shortcut or `tws backups load`. After rearranging
+windows or changing tabs/folders, run `tws backups save` from any workspace;
+it saves the task's assigned slot. **Ctrl+Alt+Super+W** opens the configuration
+wizard. To edit an existing task, use `tws edit backups` or
+`TW_EDIT_ID=backups tws`. The command can also be renamed during installation.
+
+## Command examples
+
+```sh
+tws create backups       # remember windows on the current workspace
+tws list
+tws backups show         # inspect the saved snapshot
+tws --help
+tws configure backups   # choose numbered persistent destination, or - for shortcuts
+tws configure backups --open Super+B
+tws configure --launcher Control+Alt+Super+W
+tws configure backups --mode always     # keep windows available after login
+tws configure backups --workspace 3    # GNOME workspace 3, always mode, no task keys
+tws configure backups --mode on-demand  # open on its shortcut
+tws configure backups --close Ctrl+Super+B
+tws configure backups --close-action hide  # default; or close
+tws backups hide
+tws backups close
+tws conflicts Super+B       # inspect existing GNOME/extension shortcuts
+tws edit backups            # CLI wizard; tws backups edit also works
+tws backups edit --json     # $TW_EDITOR / $EDITOR / nano
+tws backups edit --file /path/to/profile.json
+TW_EDIT_ID=backups tws
+tws configure backups --launch 0 '["nautilus","--new-window","/home/you/My Backups"]'
+tws backups save          # replace snapshot from the task's permanent workspace
+tws backups checkpoint    # save current tmux state without rearranging GUI windows
+tws backups load          # open or reuse windows and restore monitor placement
+TW_LOAD_ID=backups tws
+```
+
+## Task and wizard shortcuts
+
+`tws configure` prompts for a workspace ID. Its shortcut opens that CLI in Kitty
+(override the terminal program with `TW_TERMINAL`). The open shortcut restores
+and focuses its saved workspace. `_activate ID` is the internal hotkey handler.
+Installation assigns **Ctrl+Alt+Super+W** to this configuration wizard if free,
+preserving an existing launcher on reinstall. Use `TW_CONFIG_HOTKEY=CHORD` to
+choose another install-time key or `TW_CONFIG_HOTKEY=none` to skip registration.
+The wizard assigns task shortcuts only when you choose an automatic destination.
+Numbered destinations do not prompt for them; the global configuration launcher
+remains separate from task open/close shortcuts.
+
+Every assigned shortcut is normalized and checked against GNOME settings,
+registered custom shortcuts, installed GNOME extension schemas, and other saved
+task bindings. A collision is rejected with its owner, preserving the colliding
+bindings. App-local shortcuts and hardcoded third-party input grabs are
+outside GNOME's settings registry. JSON edits use a private draft and validate
+before replacing the saved profile. `TW_COMMAND=tasks bash install.sh` installs
+an additional `tasks` command; `tws` remains available for service compatibility.
+
+## Numbered workspaces and slots
+
+New task slots are appended after existing workspaces and named `Task: ID`.
+GNOME supports 36 static workspaces in total; creation rejects exhausted slots.
+Creation preserves the snapshot's source workspace, reserving the new slot until
+opened. Static workspace count is retained, and workspaces span all monitors.
+
+Choose an existing or new numbered workspace in `tws configure backups` or
+`tws edit backups`, or assign it directly:
+
+```sh
+tws configure backups --workspace 3
+tws backups load
+```
+
+The CLI and wizard accept GNOME workspace numbers 1–36; the JSON `workspace`
+field uses indices 0–35. Direct assignment can create a missing task from the
+current workspace's windows without allocating an extra slot, including when
+all 36 workspaces already exist. Existing destination names are preserved;
+unnamed destinations receive `Task: ID`. Tasks may share a workspace. Changing
+the assignment retains the saved windows, monitor layout, launch commands and
+tmux sessions and defaults to persistent `always` mode without task shortcuts;
+the previous static workspace remains available. `load` moves
+the remembered windows to the chosen workspace immediately; `always` mode does
+so during automatic reconciliation. Later `save` captures the chosen workspace.
+Attach the desired tmux session in each terminal before capturing the task;
+its saved terminal windows will then reopen on that workspace after login.
+
+For an existing task such as `cli_task` that already remembers the `ppt` tmux
+session, use `tws configure cli_task --workspace 2`; it needs no further wizard
+or hotkey setup. `tws cli_task save` updates its layout on workspace 2, and
+`tws cli_task load` restores it manually when needed. Do not run `create` again
+to change the destination: that command reserves a new automatic slot.
+
+## Always and on-demand modes
+
+The `task-workspaces.service` reconciles permanent slots and `always` windows
+every 20 seconds without focusing them. In both modes, existing terminals attached
+to a saved tmux session are moved back to its assigned workspace, including new
+clients opened elsewhere. Matching uses the local socket and exact session name,
+so changed titles, terminal classes or window IDs do not route an unrelated
+terminal into the task. `on-demand` opens missing applications only when
+requested; `always` also restores missing windows automatically. Hide minimizes
+just saved windows and preserves running tmux jobs;
+close asks those application windows to close, keeping detached tmux jobs alive.
+Either suspends automatic reopening until the next open action. `_dismiss ID`,
+`_startup`, and `_watch` are internal shortcut/service entrypoints.
+
+Once a tmux terminal is on its assigned workspace, background reconciliation
+leaves its current monitor, position, size and maximized/fullscreen state alone.
+This prevents the 20-second watcher from repeatedly moving or resizing a terminal
+during normal work. Newly opened terminals and clients returning from another
+workspace still receive the saved placement. `tws ID load` explicitly restores
+the saved layout even for existing terminals; `tws ID save` records an updated
+layout for future restoration.
+
+## Restoring after login
+
+After login, the watcher can start before GNOME's bridge or display environment
+is ready. It retries reconciliation as the session becomes available. Before
+launching an application, `tws` fetches the current systemd user manager's desktop
+environment and fills missing/empty `DISPLAY`, `WAYLAND_DISPLAY`, `XAUTHORITY`,
+`XDG_RUNTIME_DIR` and `XDG_SESSION_TYPE` values for that child only. This also
+works when the watcher started before GNOME imported those values; no service
+restart is needed for that timing case. Explicit nonempty environment values
+are preserved, and unrelated manager variables are not copied. Without a user
+manager, applications continue to inherit the invoking terminal's environment.
+Application launch errors remain on stderr and are visible in the service journal.
+To inspect a login restoration failure, use:
+
+```sh
+systemctl --user status task-workspaces.service --no-pager
+journalctl --user -u task-workspaces.service -b --no-pager
+```
+
+## What a snapshot contains
+
+Snapshots live in `${XDG_CONFIG_HOME:-~/.config}/task-workspaces/ID.json` with
+private permissions; `TW_CONFIG_HOME` overrides that directory. Window frames
+are saved relative to named monitor connectors and scaled if resolution changes.
+Disconnected monitors fall back to a visible monitor. Sticky windows are excluded.
+Tmux clients are linked to their terminal process; saved sessions record their
+socket, names, windows, panes, directories and layout. Discovery includes default
+sockets, `tmux -S /path/to/socket`, and named `-L` sockets, including a client's
+own `TMUX_TMPDIR`; running `tws` outside tmux works too. Session discovery and
+workspace binding are implemented by standalone `tws` and its own service:
+ACC files, commands and services are not required. Tmux retains running jobs while
+you hide a workspace. After reboot, saved sessions recover their current layout,
+directories and pane output, with supported Harbor jobs resumed from application
+state (see the [tmux restore guide](tmux-continuity.md)). Commands such as `za` must be started again. Terminal windows
+that share one process may expose several attached sessions; those structures
+are saved, and the first session is attached when reopening that window.
+
+## Browser, folder and terminal capture
+
+`create`, a new-task configuration snapshot, and `save` exclude ordinary terminal
+windows without an attached local tmux client. Terminal detection uses common
+window/application classes, process executables, and installed desktop entries
+with the `TerminalEmulator` category. ACC Kitty classes (`kitty-acc-*`), ACC
+agent sessions (`acc-*`) and the `linux_agent_command_center` monitor are excluded even
+when attached to tmux. An exported `ACC_TMUX_SESSION` also
+identifies a custom monitor name; it is optional. Load skips excluded terminal
+entries in older snapshots too. Ordinary Chrome/folder windows remain eligible.
+
+`save` captures eligible normal non-sticky windows in the task's assigned slot,
+including Chrome/Chromium windows and task tmux clients. To update an older task
+with these exclusions, arrange its windows and run `tws backups save`. Continue
+using `tws configure backups --workspace 3` to select its destination and
+`tws configure backups --mode always` for automatic missing-window restoration.
+Avoid assigning the same tmux session to tasks on different workspace slots;
+the session identity supplies the binding. Chrome tabs are
+read from its local SNSS v1/v3 session files, matched by current title and saved
+geometry, and reopened as separate windows with the same profile and tab URLs.
+There is no remote-debugging port or browser restart. Chrome can delay disk
+flushes; retry save after a few seconds if needed. Incognito, encrypted session
+formats and ambiguous window matches require an explicit URL argv via
+`configure ID --launch INDEX JSON_ARGV`; failed capture preserves the last save.
+Manual launch commands survive subsequent saves. `create` initially remembers
+window identities; Chrome URL capture happens when you save the arranged task.
+
+Nautilus folders are captured through its `OpenWindowsWithLocations` D-Bus
+property and matched to GNOME's GTK window object path, preserving each window's
+URI list (including remote folders). Reopening uses `nautilus --new-window`;
+Nautilus may open saved tab locations in separate windows. Other file managers
+can use `--launch INDEX JSON_ARGV` (zero-based snapshot window index) or a JSON
+edit to set their launch command and folder. Launch arrays preserve spaces and
+never pass through a shell; use `["bash","-lc","..."]` only if you want a shell.
+
+The GNOME bridge must be active: on Wayland a newly installed or updated extension
+requires manual logout/login; on X11 use GNOME's run-dialog reload.
+No installer terminates or restarts your session.
