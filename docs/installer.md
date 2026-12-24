@@ -22,6 +22,51 @@ services. Without `TW_BINARY`, an offline install still builds if Cargo is
 already present. Activate the service afterwards as shown in the
 [tmux restore guide](tmux-continuity.md#service-and-manual-commands).
 
+### Keep a setting after login
+
+The background service and GNOME shortcuts start outside your terminal, so they do
+not see variables exported in `~/.bashrc`. If you change `TW_CONFIG_HOME` only in
+your shell, the service keeps using the default folder. To set a variable for the
+whole login session, put it in a file such as
+`~/.config/environment.d/task-workspaces.conf`:
+
+```ini
+TW_CONFIG_HOME=${HOME}/my-task-workspaces
+TW_WINDOW_TIMEOUT=30
+```
+
+Log out and back in to apply it. Changing the folder does not move existing tasks;
+copy them yourself first, including the hidden `.continuity` folder.
+
+### Installer logs and records
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `ISC_LOG_DIR` | `.log` in this checkout | Folder for the installer log |
+| `ISC_LOG_NAME` | `installer_components.log` | Log file name |
+| `ISC_LOG_LEVEL` | `debug` | Least important message to log: `verbose`, `debug`, `info`, `warn` or `error` |
+| `XDG_STATE_HOME` | `~/.local/state` | Parent folder for the installer's records in `isc/receipts/linux_task_workspaces/` |
+
+The chosen command name is always recorded in
+`~/.local/state/task-workspaces/installer-command`, so uninstalling finds it.
+
+### Remove everything
+
+Clear each task's shortcuts while `tws` is still installed, then uninstall:
+
+```bash
+tws list
+tws configure backups --open ''
+tws configure backups --close ''
+bash install.sh --uninstall task_workspaces
+```
+
+Repeat the two `configure` commands for every task. Your saved tasks and terminal
+history stay in `~/.config/task-workspaces`, or in `TW_CONFIG_HOME` if you set it.
+Delete that folder only if you no longer need them; this cannot be undone. Packages
+and any Rust toolchain the installer added also stay, because other programs may use
+them.
+
 ## GNOME extension and service
 
 - Extension `task-workspaces@local` (GNOME Shell 45–48) deploys to
