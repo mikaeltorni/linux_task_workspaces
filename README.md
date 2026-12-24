@@ -56,8 +56,9 @@ git pull && bash install.sh --reconfigure task_workspaces     # update
 bash install.sh --uninstall task_workspaces                   # remove
 ```
 
-Uninstalling removes the command, extension and service. It keeps your saved tasks
-and running tmux sessions.
+Uninstalling removes the command, extension, service and wizard shortcut. It keeps your
+saved tasks, task shortcuts, running tmux sessions and installed packages. See
+[remove everything](docs/installer.md#remove-everything) to clear those too.
 
 ### Other ways to install
 
@@ -125,7 +126,9 @@ they also appear in GNOME Settings. The extension has no GSettings schema of its
 ### Environment variables
 
 Set these for one command, for example `TW_WINDOW_TIMEOUT=30 tws backups load`, or export
-them in your shell. The installer does not save them for you.
+them in your shell. The installer does not save them for you. The background service and
+keyboard shortcuts do not read your shell's settings; see
+[keep a setting after login](docs/installer.md#keep-a-setting-after-login).
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -146,6 +149,8 @@ Installer only:
 | `TW_INSTALL_OFFLINE` | `0` | `1` skips downloads and leaves desktop settings and services untouched |
 | `TW_INSTALL_HOME` | your home directory | Installs into another home directory |
 
+Log and install-record locations are in the
+[installer reference](docs/installer.md#installer-logs-and-records).
 Internal and test-only variables are in the [installer reference](docs/installer.md#internal-and-test-only-variables).
 
 ## Tmux continuity after reboot
@@ -187,6 +192,10 @@ systemctl --user status task-workspaces.service --no-pager
 journalctl --user -u task-workspaces.service -b --no-pager
 ```
 
+### What if the installer reports missing packages or a failed build?
+
+Run the `sudo apt-get install` commands it prints, then run `bash install.sh --select task_workspaces` again. If your Rust version is too old, run `rustup update stable` first. Automatic Rust setup works only on x86_64; on other computers, install Rust 1.85+ yourself.
+
 ### Why does `tws` say another operation is in progress?
 
 Only one `tws` operation can change tasks at a time, and the service runs every 20 seconds. Wait a moment and run the command again.
@@ -194,7 +203,7 @@ Only one `tws` operation can change tasks at a time, and the service runs every 
 ## Related Linux workspace projects
 
 - [Linux Workspaces Setup](https://github.com/mikaeltorni/linux_workspaces_setup) manages general GNOME workspace behavior and per-app rules.
-- [Linux Installations Setup](https://github.com/mikaeltorni/linux_installations_setup) installs the tmux package used for saved sessions.
+- [Linux Installations Setup](https://github.com/mikaeltorni/linux_installations_setup) installs the tmux package used for saved sessions. The mt_stack installer adds it for you; it is optional if you already have tmux.
 
 ## Development and license
 
