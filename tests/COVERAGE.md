@@ -22,7 +22,7 @@ at their independent owners, rather than inferred from dispatch errors.
 | create | ID | both rejected | invalid/duplicate ID; slot exhaustion | rejections, workspace_limit, shared_dispatch_rejections |
 | ID show | ID + show | missing operation/extra rejected | missing ID via Store.read | rejections, shared_dispatch_rejections |
 | configure (wizard) | optional ID | omission prompts for ID; extra rejected | shared workspace parser; hotkey conflict; cancellation before mutation | workspace_assignment_new_and_wizard, conflict_contract |
-| configure --launcher | chord | both rejected | shared accelerator/check_hotkey; own-binding reuse and GNOME collision | gsettings_contract, shared_dispatch_rejections |
+| configure --launcher | chord | both rejected | shared accelerator/check_hotkey; own-binding reuse and GNOME collision | launcher_settings, shared_dispatch_rejections |
 | configure ID --open / --close | ID, chord | both rejected per flag | shared accelerator/check_hotkey; missing Store.read resource | hotkey_configuration, conflict_contract, shared_dispatch_rejections |
 | configure ID --mode / --close-action | ID, value | both rejected per flag | independent invalid mode/action paths; Store.read resource | permanent_modes, shared_dispatch_rejections |
 | configure ID --workspace | ID, number | both rejected | nonnumeric, 0, 37, 99; valid 1 and 36; creates a missing task without allocating an extra slot | workspace_assignment_contract, workspace_assignment_new_and_wizard |

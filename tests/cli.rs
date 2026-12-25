@@ -11,7 +11,7 @@
 // task open/close collisions and unchanged profile -> conflict_contract;
 // profile import and invalid shape/slot leave saved profile intact -> edit_contract.
 // Real GSettings registration/readback, own path exclusion and collision
-// unchanged-state -> gsettings_contract (isolated shell runner).
+// unchanged-state -> launcher_settings in tests/installer_contract.rs.
 // Per-window file-manager folder capture and explicit argv including spaces ->
 // folder_contract; invalid argv/index preserves profile -> folder_contract.
 // Save replaces task-only normal windows, retains settings/folders and browser

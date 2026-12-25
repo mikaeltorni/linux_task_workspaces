@@ -158,8 +158,8 @@ chain, which can install from another checkout or bare repository. This reposito
 `install.sh` does not read it. `TW_INSTALLED_COMMAND` is an internal installer
 value, not a setting.
 
-`TW_TEST_BUS`, `TW_TEST_PIN`, `TW_TEST_SIG_HASH`, `TW_TEST_SHA256_FAIL`,
-`TW_TEST_CURL_FAIL`, `TW_TEST_CHROME_FILE` (shell/pytest installer contracts) and
+`TW_TEST_PIN`, `TW_TEST_SIG_HASH`, `TW_TEST_SHA256_FAIL`, `TW_TEST_CURL_FAIL`
+(`tests/installer_contract.rs`), `TW_TEST_CHROME_FILE` (`tests/chrome.rs`) and
 `TW_BOOT_PROBE_ROOT` / `TW_BOOT_PROBE_EXPECTED` (`tests/startup_environment.rs`).
 
 Extension and service entrypoints, not meant to be run by hand: `_activate`,

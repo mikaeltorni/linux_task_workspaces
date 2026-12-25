@@ -172,12 +172,6 @@ fn rejections() {
 #[test]
 fn installed_entrypoint() {
     eprintln!("parameters=none");
-    assert!(Command::new("bash")
-        .arg("tests/installer_contract.sh")
-        .arg(env!("CARGO_BIN_EXE_tws"))
-        .status()
-        .unwrap()
-        .success());
     let temp = tempfile::tempdir().unwrap();
     let p = Command::new("bash")
         .arg("install.sh")
