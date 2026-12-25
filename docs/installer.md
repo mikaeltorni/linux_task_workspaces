@@ -164,7 +164,9 @@ value, not a setting.
 
 Extension and service entrypoints, not meant to be run by hand: `_activate`,
 `_dismiss`, `_startup`, `_watch`, `_checkpoint-all`, `_record-pane FILE` and
-`_restore-pane DESCRIPTOR`.
+`_restore-pane DESCRIPTOR`. `install.sh` calls
+`_install SOURCE BINARY COMMAND HOTKEY OFFLINE` once the binary is available. A binary
+given through `TW_BINARY` must therefore come from the same version as the checkout.
 
 ## Run the tests
 

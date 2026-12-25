@@ -96,101 +96,16 @@ tws_build_binary() {
   return 0
 }
 
-# Copy the GNOME bridge, install the CLI binary under its default and configured
-# command names, and create the systemd user directory.
-# Parameters: $1 - validated binary path; $2 - configured command name.
-# Returns: zero after all files are in place, nonzero on any copy/install failure.
-tws_install_runtime() {
-  local extension="$TARGET_HOME/.local/share/gnome-shell/extensions/task-workspaces@local"
-  run_as_target mkdir -p "$extension" "$TARGET_HOME/.local/bin" || return $?
-  run_as_target cp "$SCRIPT_DIR/extension/extension.js" "$SCRIPT_DIR/extension/geometry.js" "$SCRIPT_DIR/extension/metadata.json" "$extension/" || return $?
-  run_as_target install -m 755 "$1" "$TARGET_HOME/.local/bin/tws" || return $?
-  if [[ "$2" != tws ]]; then
-      run_as_target install -m 755 "$1" "$TARGET_HOME/.local/bin/$2" || return $?
-  fi
-  run_as_target mkdir -p "$TARGET_HOME/.config/systemd/user" || return $?
-  return 0
-}
-
-# Render the installer-owned systemd user unit into the given temporary file and
-# install it for the target user.
-# Parameters: $1 - temporary unit file path. Returns: zero after installation, nonzero on failure.
-tws_write_service_unit() {
-  cat > "$1" <<UNIT
-[Unit]
-Description=Keep named task workspaces and always-on windows available
-After=graphical-session.target
-PartOf=graphical-session.target
-[Service]
-ExecStart="$TARGET_HOME/.local/bin/tws" _watch
-ExecStop="$TARGET_HOME/.local/bin/tws" _checkpoint-all
-KillMode=process
-Restart=on-failure
-RestartSec=10
-[Install]
-WantedBy=graphical-session.target
-UNIT
-  run_as_target install -m 644 "$1" "$TARGET_HOME/.config/systemd/user/task-workspaces.service" || return $?
-  return 0
-}
-
-# Register the GNOME extension, assign the launcher hotkey and (re)start the
-# user service. Skipped entirely in offline installs.
-# Parameters: $1 - configured command name. Returns: zero after activation, nonzero on any failure.
-tws_activate_gnome() {
-  local current launcher_schema current_launcher launcher_hotkey
-  if ! run_as_target gnome-extensions enable task-workspaces@local; then
-      current=$(run_as_target gsettings get org.gnome.shell enabled-extensions)
-      if [[ "$current" != *"'task-workspaces@local'"* ]]; then
-          if [[ "$current" == '[]' || "$current" == '@as []' ]]; then
-              current="['task-workspaces@local']"
-          else
-              current="${current%]}, 'task-workspaces@local']"
-          fi
-          run_as_target gsettings set org.gnome.shell enabled-extensions "$current" || return $?
-      fi
-      printf 'Extension registered for next login; GNOME will discover it after logout/login on Wayland.\n'
-  fi
-  run_as_target gsettings get org.gnome.shell enabled-extensions || return $?
-  launcher_schema='org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/tws-configuration-launcher/'
-  current_launcher=$(run_as_target gsettings get "$launcher_schema" binding)
-  if [[ ${TW_CONFIG_HOTKEY:-} != none ]] &&
-     { [[ -n ${TW_CONFIG_HOTKEY:-} ]] || [[ "$current_launcher" == "''" ]]; }; then
-      launcher_hotkey=${TW_CONFIG_HOTKEY:-Control+Alt+Super+W}
-      if ! run_as_target "$TARGET_HOME/.local/bin/$1" configure --launcher "$launcher_hotkey"; then
-          printf 'Configuration shortcut unavailable; choose one with: tws configure --launcher HOTKEY\n'
-      fi
-  fi
-  run_as_target systemctl --user daemon-reload || return $?
-  run_as_target systemctl --user enable task-workspaces.service || return $?
-  run_as_target systemctl --user restart task-workspaces.service || return $?
-  return 0
-}
-
-# Report the installed binary, list pending root-only steps and record the
-# installer-owned command receipt without interpreting it later.
-# Parameters: $1 - configured command name; $2 - temporary receipt file path.
-# Returns: zero after reporting and recording, nonzero on any failure.
-tws_record_install() {
-  printf 'Installed %s/.local/bin/tws\n' "$TARGET_HOME"
-  if ((${#SUDO_REQUIRED_STEPS[@]})); then
-      printf 'Root-only dependencies pending:\n'
-      printf '  %s\n' "${SUDO_REQUIRED_STEPS[@]}"
-  fi
-  run_as_target mkdir -p "$TARGET_HOME/.local/state/task-workspaces" || return $?
-  printf '%s\n' "$1" > "$2"
-  run_as_target install -m 600 "$2" "$TARGET_HOME/.local/state/task-workspaces/installer-command" || return $?
-  return 0
-}
-
 # Install the workspace CLI, GNOME bridge and service with the selected target context.
 # Parameters: none. Returns: zero after installation, nonzero on unavailable context/build resources.
 install_task_workspaces() {
   printf 'parameters=none\n' >&2
   tws_validate_target || { printf '2\n' >&2; return 2; }
   tws_validate_command "${TW_COMMAND:-tws}" || { printf '2\n' >&2; return 2; }
-  local binary command_name
+  local binary command_name offline=0
+  [[ ${TW_INSTALL_OFFLINE:-0} != 1 ]] || offline=1
   binary=${TW_BINARY:-$SCRIPT_DIR/target/release/tws}
+  [[ "$binary" == /* ]] || binary=$PWD/$binary
   if [[ -n ${TW_BINARY:-} ]]; then
     tws_validate_binary "$binary" || { printf '2\n' >&2; return 2; }
   fi
@@ -201,14 +116,13 @@ install_task_workspaces() {
       tws_build_binary || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
   fi
   tws_validate_binary "$binary" || { printf '2\n' >&2; return 2; }
-  tws_install_runtime "$binary" "$command_name" || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
-  unit=$(mktemp) || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
-  trap 'rm -f "$unit"' EXIT
-  tws_write_service_unit "$unit" || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
-  if [[ ${TW_INSTALL_OFFLINE:-0} != 1 ]]; then
-      tws_activate_gnome "$command_name" || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
+  # Without a binary the steps above cannot run in Rust; everything after them does.
+  run_as_target "$binary" _install "$SCRIPT_DIR" "$binary" "$command_name" \
+    "${TW_CONFIG_HOTKEY:-}" "$offline" || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
+  if ((${#SUDO_REQUIRED_STEPS[@]})); then
+      printf 'Root-only dependencies pending:\n'
+      printf '  %s\n' "${SUDO_REQUIRED_STEPS[@]}"
   fi
-  tws_record_install "$command_name" "$unit" || { local status=$?; printf '%s\n' "$status" >&2; return "$status"; }
   printf '0\n' >&2
   return 0
 }
