@@ -6,6 +6,7 @@ import select
 import time
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 def run_terminal(command, environment, keys):
@@ -54,6 +55,7 @@ def run_terminal(command, environment, keys):
 
 
 ROOT = Path(__file__).resolve().parents[1]
+TWS = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'target/debug/tws'
 with tempfile.TemporaryDirectory(prefix='tws installer ') as directory:
     temporary = Path(directory)
     home = temporary / 'home'
@@ -62,7 +64,7 @@ with tempfile.TemporaryDirectory(prefix='tws installer ') as directory:
     tools.mkdir()
     calls = temporary / 'calls'
     binary = temporary / 'prebuilt-tws'
-    binary.write_text('#!/bin/bash\nprintf "tws fixture\\n"\n')
+    binary.write_bytes(TWS.read_bytes())
     binary.chmod(0o755)
     for name in ('gsettings', 'gnome-extensions', 'systemctl', 'dpkg-query', 'curl', 'wget', 'sudo', 'cargo'):
         tool = tools / name
@@ -70,7 +72,7 @@ with tempfile.TemporaryDirectory(prefix='tws installer ') as directory:
 printf '%s %s\\n' "${0##*/}" "$*" >> "$TW_TEST_CALLS"
 case "${0##*/}" in
  dpkg-query) printf 'install ok installed\\n' ;;
- gsettings) printf "['task-workspaces@local']\\n" ;;
+ gsettings) if [[ "$*" == *' binding' ]]; then printf "''\\n"; else printf "['task-workspaces@local']\\n"; fi ;;
  curl|wget|sudo|cargo) exit 97 ;;
 esac
 ''')

@@ -6,6 +6,7 @@ pub mod continuity;
 pub mod folders;
 mod harbor;
 pub mod hotkeys;
+pub mod installer;
 pub mod runtime;
 mod session_environment;
 mod store;

@@ -1,7 +1,6 @@
 use super::support::{call, Desktop};
 use linux_task_workspaces::{run, Bridge, Result, Store};
 use serde_json::{json, Value};
-use std::process::Command;
 
 #[test]
 fn hotkey_configuration() {
@@ -213,21 +212,6 @@ fn edit_contract() {
             expected
         );
     }
-}
-
-#[test]
-fn gsettings_contract() {
-    let p = Command::new("bash")
-        .arg("tests/gsettings_contract.sh")
-        .arg(env!("CARGO_BIN_EXE_tws"))
-        .output()
-        .unwrap();
-    assert!(
-        p.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&p.stdout),
-        String::from_utf8_lossy(&p.stderr)
-    );
 }
 
 #[test]

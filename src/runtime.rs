@@ -1,4 +1,4 @@
-use crate::{continuity, Desktop, Result, Store};
+use crate::{continuity, installer, Desktop, Result, Store};
 use std::path::PathBuf;
 
 #[derive(Debug)]
@@ -7,6 +7,7 @@ enum Mode {
     Record(PathBuf),
     Replay(PathBuf),
     CheckpointAll,
+    Install(installer::Request),
     Cli(Vec<String>),
 }
 
@@ -19,6 +20,7 @@ fn parse(args: &[String]) -> Result<Mode> {
     let result = match tokens.as_slice() {
         ["_watch"] => Ok(Mode::Watch),
         ["_checkpoint-all"] => Ok(Mode::CheckpointAll),
+        ["_install", operands @ ..] => installer::parse(operands).map(Mode::Install),
         ["_record-pane", path] if !path.is_empty() => Ok(Mode::Record(PathBuf::from(path))),
         ["_restore-pane", path] if !path.is_empty() => Ok(Mode::Replay(PathBuf::from(path))),
         [name, ..]
@@ -40,6 +42,7 @@ pub fn execute(args: &[String], store: &Store) -> Result<()> {
     match parse(args)? {
         Mode::Record(path) => continuity::record(&path)?,
         Mode::Replay(path) => continuity::replay(&path)?,
+        Mode::Install(request) => installer::install(&request)?,
         Mode::CheckpointAll => {
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
             let _lock = loop {
