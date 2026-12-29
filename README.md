@@ -2,6 +2,11 @@
 
 This repository is part of [Mt_stack](https://github.com/mikaeltorni/mt_stack), a collection of independent Linux setup projects.
 
+The Mt_stack workstation profile checks for tmux before installing `task_workspaces`.
+It reuses an existing tmux installation. If tmux is missing, it runs the `tmux`
+component from [Linux Installations Setup](https://github.com/mikaeltorni/linux_installations_setup)
+and verifies it before continuing.
+
 Linux Task Workspaces is a GNOME workspace and tmux snapshot CLI for users who want to save
 and restore named window layouts, monitors, and terminal sessions.
 
@@ -44,9 +49,12 @@ bash install.sh --select task_workspaces
 ~/.local/bin/tws --help
 ```
 
-If `tws` is not found by name, add `~/.local/bin` to your `PATH`. On Wayland, log out
-and back in once so GNOME loads the extension. On X11, press `Alt+F2`, type `r` and
-press Enter.
+If `tws` is not found by name, add `~/.local/bin` to your `PATH`.
+
+After installing or updating the extension, log out and back in so GNOME loads it.
+On X11, if the managed reload helper is installed, you can instead run
+`"$HOME/.local/bin/gnome-shell-reload"`. It sounds a warning before restarting
+GNOME Shell in place.
 
 ### Check, update or uninstall Task Workspaces
 
@@ -203,7 +211,6 @@ Only one `tws` operation can change tasks at a time, and the service runs every 
 ## Related Linux workspace projects
 
 - [Linux Workspaces Setup](https://github.com/mikaeltorni/linux_workspaces_setup) manages general GNOME workspace behavior and per-app rules.
-- [Linux Installations Setup](https://github.com/mikaeltorni/linux_installations_setup) installs the tmux package used for saved sessions. The mt_stack installer adds it for you; it is optional if you already have tmux.
 
 ## Development and license
 

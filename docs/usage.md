@@ -7,8 +7,11 @@ shortcuts and understanding what `tws` saves and restores.
 
 ## Save your first GNOME task workspace
 
-On Wayland, log out and back in once after installing so GNOME loads the bridge
-extension. On a workspace containing the windows you want to save, arrange the
+After installing or updating the GNOME bridge, log out and back in to load it.
+On X11, you can also use the [managed reload helper](../README.md#quick-start)
+if installed.
+
+On a workspace containing the windows you want to save, arrange the
 windows, open your folder windows and attach your tmux sessions in Kitty. Then run:
 
 ```sh
@@ -213,6 +216,5 @@ can use `--launch INDEX JSON_ARGV` (zero-based snapshot window index) or a JSON
 edit to set their launch command and folder. Launch arrays preserve spaces and
 never pass through a shell; use `["bash","-lc","..."]` only if you want a shell.
 
-The GNOME bridge must be active: on Wayland a newly installed or updated extension
-requires manual logout/login; on X11 use GNOME's run-dialog reload.
-No installer terminates or restarts your session.
+The GNOME bridge must be active. Follow the [activation instructions](#save-your-first-gnome-task-workspace)
+after installing or updating it. No installer terminates or restarts your session.
